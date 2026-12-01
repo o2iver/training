@@ -1,4 +1,4 @@
-/*! O.G. Trainings-App · Grundgerüst · Version 6633bf7d38
+/*! O.G. Trainings-App · Grundgerüst · Version dec4472b90
  * Abgeleitet aus dem claude.ai-Artefakt „Training Olli“ (Stand 27.10.2026, siehe quelle/).
  * Kennung und Schlüssel des persönlichen Plans stehen im Link hinter „#“ – dieser Teil geht
  * nie an einen Server. Der Plan liegt verschlüsselt unter plan-<kennung>.json und wird erst hier
@@ -2556,7 +2556,7 @@ function roundedTopRect(x, y, w, h, r){
 function drawPerio(box){
   if (!box) return;
   var W = Math.max(280, Math.round(box.clientWidth || 320)), H = 244, m = { l: 34, r: 8, t: 40, b: 34 };
-  var weeks = []; for (var w = 1; w <= 10; w++) weeks.push(w);
+  var weeks = []; for (var w = 1; w <= Math.min(10, LAST_WEEK); w++) weeks.push(w);   // kürzere Pläne (Kumpelkraft: 7 Wochen) – wie im Artefakt
   var n = weeks.length, bw = (W - m.l - m.r) / n;
   function X(i){ return m.l + i * bw; }
   function Y(v){ return m.t + (1 - v / 100) * (H - m.t - m.b); }
@@ -2576,7 +2576,7 @@ function drawPerio(box){
   });
   // heute
   var cw = curWeek(), today = todayISO();
-  if (cw != null && cw >= 1 && cw <= 10){
+  if (cw != null && cw >= 1 && cw <= n){
     var frac = (daysBetween(weekStart(cw), today) + 0.5) / 7, xt = X(cw - 1 + frac);
     o.push('<line x1="' + xt + '" x2="' + xt + '" y1="' + (m.t - 2) + '" y2="' + Y(0) + '" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="3 3"/>');
   }
@@ -3075,7 +3075,7 @@ function miniStart(){
   if (!miniAn() || window.OGT_MINI) return;
   window.OGT_MINI = { cfg: MINIGAME, id: S.id, titel: TITLE, self: !!SELF, heute: todayISO, einheiten: miniEinheiten, wochen: miniWochen, toast: toast,
     spiele: miniSpiele, hat: { hb: !!HB_FRAGE }, ther: therShort() || 'deinen Coach', sitzung: miniSitzung };
-  var sc = document.createElement('script'); sc.src = 'spiele.js?v=6633bf7d38'; sc.async = true;
+  var sc = document.createElement('script'); sc.src = 'spiele.js?v=dec4472b90'; sc.async = true;
   document.body.appendChild(sc);
 }
 
