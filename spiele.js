@@ -1,4 +1,4 @@
-/*! O.G. Trainings-App · Minigames (Test, Aufgabe 65) · Version dec4472b90
+/*! O.G. Trainings-App · Minigames (Test, Aufgabe 65) · Version c1df6ed801
  * Lädt nur, wenn ein Plan MINIGAME hat (miniStart in app_template.js) – die echten Pläne laden diese Datei nicht.
  * Punkte (⭐) gibt es nur fürs Training und fürs Eintragen: gespeicherte Einheit, Pflicht-Übungen mit mindestens einem
  * Satz, Morgen-Check, ganze Woche – dazu geheime Boni fürs Monitoring (Kurz-Check, Handball, Spieltag, Notiz,
@@ -1536,20 +1536,62 @@ var FRECH_UEBUNG = ['Übung weggeballert – Scheiße, war das gut!', 'Abgerisse
 var FRECH_JUNG = [
   'Fuck, {sis} – du ballerst!', 'Alter, was war DAS denn?! Scheiße, stark!', 'Digga, verfickt stark!', 'Bruder, was ist da los – so verdammt stark!',
   'Safe verfickt gut, Digga!', 'Fuck, Alter – Weltklasse!', 'Leck mich, Digga – war das gut!', 'Scheiße, {sis}, du bist so krass!',
-  'Sheesh – verfickt nochmal, war das ultra!', 'Checkst du, wie scheißgut du bist?'
+  'Sheesh – verfickt nochmal, war das ultra!', 'Scheiße, bist du gut – checkst du?',
+  'Digga, Plot Twist: Du bist der verfickte Endgegner.', 'Fuck, {sis} – ich bin nur Pixel, und selbst die flippen gerade aus.'
 ];
 var FRECH_JUNG_NAME = ['Fuck, {name} – safe Weltklasse!', 'Digga {name}, leck mich – war das gut!', '{sis} {name}, du ballerst – verfickt stark!'];
 var FRECH_JUNG_UEBUNG = ['Digga, die Übung ist durch – fett geil!', 'Übung zerlegt, Alter – leck mich!', 'Fuck, die Übung ist Geschichte!'];
-// Jugendsprache am Ende eines „Achte auf“-Hinweises – nur in der Sprechblase, der Text im Plan bleibt, wie er ist
-var CHECK = ['Checkst du?', 'Check?', 'Klar soweit?', 'Checkst du, oder was?'];
+// Witzige Sprüche (Olli 23.12.2026: „unfassbar lustige Sprüche … wie die lustigsten Sprüche von Deadpool“). Alles eigene Sätze
+// im Stil eines frechen Comic-Antihelden – er redet direkt mit dir und weiß, dass er nur gezeichnet in einer App wohnt –,
+// keine Filmzitate. Etwa jede 6. Abhak-Sache ohne Fluchen; kein Witz kommt doppelt, bevor alle einmal dran waren.
+var WITZ_ANTEIL = 0.2;
+var WITZ = [
+  'Ich würde dir ja ein High Five geben, aber da ist Glas zwischen uns.', 'Stark! Und das sag ich nicht nur, weil ich so programmiert bin. Okay, auch.',
+  'Wenn ich Daumen hätte, wären jetzt beide oben.', 'Hier bitte epische Musik vorstellen. Die Rechte waren zu teuer.',
+  'Und genau hier würde im Film die Zeitlupe einsetzen.', 'Hör auf, mich anzustarren. Ich weiß, ich seh gut aus. Weiter!',
+  'Fun Fact: Muskeln wachsen nicht beim Scrollen.', 'Ich bin nur ein paar Zeilen Code – und trotzdem hab ich Gänsehaut.',
+  'Physik so: „Geht nicht.“ Du so: „Doch.“', 'Das ist die Stelle im Trailer, wo alle im Kino „Ohhh“ machen.',
+  'Du bist hier die Hauptfigur. Ich bin nur der witzige Sidekick. Sehr witzig sogar.', 'Notiz an mich: Niemals mit dir Armdrücken.',
+  'Ich hab deinem Muskelkater von morgen schon Bescheid gesagt. Er freut sich.', 'Das Gewicht überdenkt gerade seine Lebensentscheidungen.',
+  'Ich würde ja mitmachen, aber ich hab keinen Körper. Nur Talent.', 'Durchsage an alle Zuschauer: Das ist kein Training mehr, das ist Kunst.',
+  'Ganz ehrlich? Ich bin nur zur Deko hier. Die Arbeit machst du.', 'Respekt. Ich hab schon viele aufgeben sehen. Okay, niemanden. Ich bin eine App.',
+  'Das sah so leicht aus, ich hab kurz am Gewicht gezweifelt.', 'Ich könnte jetzt was Motivierendes sagen. Oder du machst einfach so weiter. Besser.',
+  'Wäre das ein Videospiel, wärst du gerade ein Level aufgestiegen. Oh, Moment …', 'Spoiler: Der Rest wird auch stark.',
+  'Bitte merken: Ich war dabei. Wenn du berühmt bist, erwähnst du mich.', 'Ich hab dir ein Feuerwerk bestellt. Lieferzeit: 6 bis 8 Wochen.',
+  'Ich durchbreche mal kurz die vierte Wand: HALLO! Du bist stark!', 'Ich werd fürs Loben bezahlt. Heute ist das leicht verdientes Geld.',
+  'Achtung, jetzt wird’s tiefgründig: Stark.', 'Wenn du so weitermachst, brauchen wir ein größeres Handy.',
+  'Mein Therapeut sagt, ich soll weniger angeben. Mit dir angeben darf ich.', 'Ich hab nachgezählt. Also, ich kann nicht zählen. Aber ich glaub dir.'
+];
+var WITZ_SATZ = ['Fortsetzung folgt. Und bei uns ist die Fortsetzung besser als das Original.', 'Nächster Satz: Die Rückkehr. Diesmal ist es persönlich.',
+  'Dieser Satz wurde dir präsentiert von: deinen Muskeln. Applaus!', 'Jetzt Pause. Ich nutze sie, um über dich zu staunen.',
+  'Satz erledigt. Hier dein Lob: ⭐. Mehr Budget war nicht drin.', 'Wiederholungen: alle. Ausreden: keine. Ich: begeistert.'];
+var WITZ_UEBUNG = ['Übung erledigt. Irgendwo da draußen fängt gerade ein Gewicht an zu weinen.', 'Abgehakt! Im Film käme jetzt der Abspann. Ist aber kein Film. Also weiter.',
+  'Übung durch. Kurze Pause für Applaus … Okay, das reicht.', 'Und das, meine Damen und Herren, war die Übung. Bitte keine Autogramme.',
+  'Fertig! Dein Ich von morgen sagt „Danke“. Dein Muskelkater sagt was anderes.', 'Die Übung hat aufgegeben. Du nicht. Damit wäre das geklärt.',
+  'Wäre das ein Comic, stünde da jetzt „KABUMM!“ in riesigen Buchstaben.', 'Erledigt. Das war so gut, ich hab kurz vergessen, dass ich nur gezeichnet bin.',
+  'Häkchen dran. Diese Übung wird nie wieder dieselbe sein.'];
+var WITZ_NAME = ['{name}, ich hab Superkräfte gesehen, die waren weniger beeindruckend.', 'Liebe Zuschauer, das ist {name}. Merkt euch den Namen.',
+  'Eilmeldung: {name} hat schon wieder abgeliefert. Mehr in Kürze.', '{name}, im Film würdest du dich selbst spielen. Das kann sonst keiner.'];
+var WITZ_JUNG = ['Lowkey hab ich keine Hände. Highkey klatsch ich trotzdem.', 'Digga, Plot Twist: Du bist der Endgegner.',
+  '{sis}, das war so stark – das ist jetzt mein Hintergrundbild.', 'Main-Character-Energy, {sis}. Ich bin nur die Nebenrolle.',
+  'No cap: Das Gewicht hat gerade seinen Insta-Account gelöscht.'];
+// die frechen Witze laufen mit den Sprüchen ohne Filter (nur mit MINIGAME.fluchen, gekauft und angeschaltet)
+var FRECH_WITZ = ['Junge, Junge – wäre das hier ein Film, wär der jetzt ab 18.', 'Scheiße, ich bin nur gezeichnet – und selbst ich hab Gänsehaut.',
+  'Schwerkraft so: „Nein.“ Du so: „Leck mich.“ Stark!', 'Verdammt, wer hat dir erlaubt, so stark zu sein? Ich jedenfalls nicht.',
+  'Heilige Scheiße! Genau dafür wurde ich gezeichnet.', 'Fuck, ich hätte mir für das hier ein Kostüm anziehen sollen.',
+  'Verfickt nochmal, wo ist die Zeitlupe, wenn man sie braucht?!', 'Okay, Scheiße, ich nehm alles zurück. Ich hab nie an dir gezweifelt.',
+  'Fett geil. Das sag ich sonst nur zu mir selbst im Spiegel.', 'Leck mich – ich würd ja klatschen, aber ich hab keine Hände.'];
+// Jugendsprache am Ende eines „Achte auf“-Hinweises – nur in der Sprechblase, der Text im Plan bleibt, wie er ist.
+// Nach „Checkst du?“ kommt nichts mehr – das ist das Satzende (Olli 23.12.2026), auch in den Sprüchen oben.
+var CHECK = ['Checkst du?', 'Check?', 'Klar soweit?'];
 var CHECK_JUNG = ['Safe?', 'Verstanden, Digga?'];
 function jung(){ return CFG.sprache === 'jung'; }
-function frechSatz(){ return jung() ? FRECH.concat(FRECH_JUNG) : FRECH; }
+function frechSatz(){ return jung() ? FRECH.concat(FRECH_JUNG, FRECH_WITZ) : FRECH.concat(FRECH_WITZ); }
 function frechName(){ return jung() ? FRECH_NAME.concat(FRECH_JUNG_NAME) : FRECH_NAME; }
 function einsetzen(s){ return String(s).replace(/\{name\}/g, spitzname()).replace(/\{sis\}/g, A.self ? 'Bro' : 'Sis').replace(/\{ehre\}/g, A.self ? 'Ehrenmann' : 'Ehrenfrau'); }
 var ALLES_GESCHAFFT = 'Alles geschafft – jetzt „Training speichern“! 🎉';
-function spruch(normal, mitName, frechPool){
-  var name = spitzname(), istFrech = false, pool;
+function spruch(normal, mitName, frechPool, witzPool){
+  var name = spitzname(), istFrech = false, istWitz = false, pool, s;
   if (frech()){   // Zähler: nur jede 4. bis 6. Abhak-Sache flucht
     if (!(BG.frechIn > 0)) BG.frechIn = 4 + Math.floor(Math.random() * 3);
     BG.frechIn--;
@@ -1557,16 +1599,28 @@ function spruch(normal, mitName, frechPool){
   }
   if (istFrech){ pool = (frechPool || frechSatz()).slice(); if (name) pool = pool.concat(frechName()); }
   else if (Math.random() < 0.15) pool = ALTE_SAETZE.slice();
+  else if (witzPool && Math.random() < WITZ_ANTEIL){ istWitz = true; s = ohneWiederholung(witzPool.concat(name ? WITZ_NAME : [])); }
   else { pool = normal.slice(); if (name) pool = pool.concat(mitName); }
-  var s = pool[Math.floor(Math.random() * pool.length)];
-  if (s === BG.letzter && pool.length > 1) s = pool[(pool.indexOf(s) + 1) % pool.length];
-  BG.letzter = s; BG.warFrech = istFrech;
+  if (!istWitz){
+    s = pool[Math.floor(Math.random() * pool.length)];
+    if (s === BG.letzter && pool.length > 1) s = pool[(pool.indexOf(s) + 1) % pool.length];
+  }
+  BG.letzter = s; BG.warFrech = istFrech; BG.warWitz = istWitz;
   return einsetzen(s);
+}
+// Witze nicht doppelt: erst wenn alle aus dem Topf einmal dran waren, geht es von vorn los (nie zweimal hintereinander)
+function ohneWiederholung(pool){
+  var g = BG.witzGehabt = BG.witzGehabt || {}, frei = pool.filter(function(x){ return !g[x]; });
+  if (!frei.length){ pool.forEach(function(x){ delete g[x]; }); frei = pool.filter(function(x){ return x !== BG.letzter; }); if (!frei.length) frei = pool; }
+  var s = frei[Math.floor(Math.random() * frei.length)];
+  g[s] = 1;
+  return s;
 }
 // normale Töpfe je nach Plan: junge Sprache kommt dazu
 function satzTopf(){ return jung() ? SATZ_SPRUECHE.concat(SATZ_JUNG) : SATZ_SPRUECHE; }
 function satzNameTopf(){ return jung() ? SATZ_NAME.concat(SATZ_JUNG_NAME) : SATZ_NAME; }
 function uebungTopf(){ return jung() ? UEBUNG_SPRUECHE.concat(UEBUNG_JUNG) : UEBUNG_SPRUECHE; }
+function witzTopf(art){ return WITZ.concat(art === 'uebung' ? WITZ_UEBUNG : WITZ_SATZ, jung() ? WITZ_JUNG : []); }
 // Lesezeit der Sprechblase (Olli 22.11.2026: der Spruch nach dem letzten Satz war zu schnell weg): gut 1 s plus 55 ms je Zeichen
 function lesezeit(t, min, max){ return Math.round(begrenzt(1000 + String(t || '').length * 55, min, max)); }
 function begruessung(){ var r = TIERE[meinTier()].ruf, n = spitzname(); return n ? 'Hey ' + n + '! ' + r : r; }
@@ -1587,9 +1641,23 @@ function kurz(text, max){
   if (i > 20 && i < text.length - 1) text = text.slice(0, i + 1);
   return text.length > max ? text.slice(0, max - 1).replace(/\s+\S*$/, '') + ' …' : text;
 }
-function naechsteUebung(s){
-  var u = s.uebungen.filter(function(x){ return !x.fertig && !x.opt; })[0];
-  return u || s.uebungen.filter(function(x){ return !x.fertig; })[0] || null;
+// Ab wo die Ansage weitersucht: hinter der gerade abgehakten Übung bzw. hinter dem abgehakten Block; ohne Abhaken
+// (erste Ansage, Einheit neu geöffnet) bei der zuletzt begonnenen Übung – ist sie schon fertig, dahinter –, sonst von vorn
+function ansageAb(s, d){
+  var ue = s.uebungen, i, g = -1, ende = -1;
+  if (d && d.x) for (i = ue.length - 1; i >= 0; i--) if (ue[i].x === d.x) return i + 1;
+  if (d && d.block != null){
+    for (i = 0; i < ue.length; i++){ if (i === 0 || ue[i].b !== ue[i - 1].b) g++; if (g === d.block) ende = i; }
+    if (ende >= 0) return ende + 1;
+  }
+  for (i = ue.length - 1; i >= 0; i--) if (ue[i].begonnen) return ue[i].fertig ? i + 1 : i;
+  return 0;
+}
+// Nächste Übung für die Ansage: immer die, die chronologisch als nächste kommt (Olli 23.12.2026). Was weiter oben noch
+// nicht ganz fertig ist (z. B. Isometrie 2 von 3 Sätzen), sagt er nicht wieder an, sobald darunter weitergemacht wurde.
+function naechsteUebung(s, d){
+  var rest = s.uebungen.slice(ansageAb(s, d));
+  return rest.filter(function(x){ return !x.fertig && !x.opt; })[0] || rest.filter(function(x){ return !x.fertig; })[0] || null;
 }
 function begleiterBild(extra, ms){
   if (!BG.bild) return;
@@ -1686,14 +1754,14 @@ function begleiterSatz(d){
   var hauptDurch = !!(BG.gesagt[s.sid] && BG.gesagt[s.sid].haupt);
   if ((u && u.fertig) || (d && d.block != null)){
     // Übung fertig: Spruch mindestens 4 s lesbar, erst danach „Nächste Übung“ (Olli 22.11.2026)
-    var txt = spruch(uebungTopf(), UEBUNG_NAME, FRECH_UEBUNG.concat(jung() ? FRECH_JUNG_UEBUNG : [], frechSatz())), ms = lesezeit(txt, 4000, 6500);
+    var txt = spruch(uebungTopf(), UEBUNG_NAME, FRECH_UEBUNG.concat(jung() ? FRECH_JUNG_UEBUNG : [], frechSatz()), witzTopf('uebung')), ms = lesezeit(txt, 4000, 6500);
     aktion('moonwalk', 1700); begleiterBild({ gesicht: 'froh' }, 1600); sagen(txt, ms);
-    if (!hauptDurch) BG.ansageZeit = setTimeout(function(){ var t = A.sitzung && A.sitzung(), n = t && naechsteUebung(t); if (n && !n.opt && BG.el && BG.sid === t.sid) zeigeNaechste(n, false); }, ms + 400);
+    if (!hauptDurch) BG.ansageZeit = setTimeout(function(){ var t = A.sitzung && A.sitzung(), n = t && naechsteUebung(t, d); if (n && !n.opt && BG.el && BG.sid === t.sid) zeigeNaechste(n, false); }, ms + 400);
     return;
   }
-  var satz = spruch(satzTopf(), satzNameTopf());
+  var satz = spruch(satzTopf(), satzNameTopf(), null, witzTopf('satz'));
   aktion('huepf'); begleiterBild({ gesicht: 'froh' }, 700);
-  sagen(satz, lesezeit(satz, 2200, 4500));
+  sagen(satz, lesezeit(satz, 2200, 6000));   // längere Witze brauchen etwas mehr Lesezeit
 }
 // Am Ende der Einheit: der Begleiter und der Abklatsch-Partner klatschen sich ab
 function begleiterFinale(){
@@ -1980,10 +2048,12 @@ A.pruefen = { stand: stand, kaufen: kaufen, besitzt: besitzt, feiern: feiern, sp
   effekt: function(id, W, H){ return EFFEKT[id] ? EFFEKT[id](W, H) : null; }, ST: function(){ return JSON.parse(JSON.stringify(ST)); },
   begleiter: function(){ return { da: !!BG.el, text: BG.blase && !BG.blase.hidden ? BG.text : '', tier: meinTier(), name: meinName() }; }, finale: begleiterFinale,
   tiere: function(){ return Object.keys(TIERE); }, tierBild: function(o){ return katzeSvg(o); },
-  spruch: function(){ return spruch(satzTopf(), satzNameTopf()); }, lesezeit: lesezeit, jung: jung, alte: ALTE_SAETZE.slice(), einsetzen: einsetzen, warFrech: function(){ return !!BG.warFrech; }, gruss: begruessung, meilenstein: meilenstein, frech: FRECH.slice(),
+  spruch: function(){ return spruch(satzTopf(), satzNameTopf(), null, witzTopf('satz')); }, lesezeit: lesezeit, jung: jung, alte: ALTE_SAETZE.slice(), einsetzen: einsetzen, warFrech: function(){ return !!BG.warFrech; }, warWitz: function(){ return !!BG.warWitz; },
+  witz: function(){ return { satz: witzTopf('satz'), uebung: witzTopf('uebung'), name: WITZ_NAME.slice(), frech: FRECH_WITZ.slice() }; }, gruss: begruessung, meilenstein: meilenstein, frech: FRECH.slice(),
   check: CHECK.concat(jung() ? CHECK_JUNG : []), reaktionen: function(){ return reaktPool(false).concat(reaktPool(true)).map(einsetzen); },
   alleSprueche: function(){ return [].concat(SPRUECHE, SATZ_SPRUECHE, SATZ_NAME, ALTE_SAETZE, UEBUNG_SPRUECHE, UEBUNG_NAME, SATZ_JUNG, SATZ_JUNG_NAME, UEBUNG_JUNG,
-    FRECH, FRECH_NAME, FRECH_UEBUNG, FRECH_JUNG, FRECH_JUNG_NAME, FRECH_JUNG_UEBUNG, CHECK, CHECK_JUNG, [ALLES_GESCHAFFT],
-    REAKT.normal, REAKT.jung, REAKT.frech, REAKT.frechJung, REAKT_HART.normal, REAKT_HART.jung, REAKT_HART.frech, REAKT_HART.frechJung); }, ansage: ansageText, dekoVon: dekoVon, fellVon: fellVon,
+    FRECH, FRECH_NAME, FRECH_UEBUNG, FRECH_JUNG, FRECH_JUNG_NAME, FRECH_JUNG_UEBUNG, WITZ, WITZ_SATZ, WITZ_UEBUNG, WITZ_NAME, WITZ_JUNG, FRECH_WITZ,
+    CHECK, CHECK_JUNG, [ALLES_GESCHAFFT],
+    REAKT.normal, REAKT.jung, REAKT.frech, REAKT.frechJung, REAKT_HART.normal, REAKT_HART.jung, REAKT_HART.frech, REAKT_HART.frechJung); }, ansage: ansageText, naechste: naechsteUebung, dekoVon: dekoVon, fellVon: fellVon,
   partner: function(){ return { tier: meinPartner(), fell: partnerFell() }; }, slot: function(){ return SLOT; } };
 })();

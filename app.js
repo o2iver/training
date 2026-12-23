@@ -1,4 +1,4 @@
-/*! O.G. Trainings-App · Grundgerüst · Version dec4472b90
+/*! O.G. Trainings-App · Grundgerüst · Version c1df6ed801
  * Abgeleitet aus dem claude.ai-Artefakt „Training Olli“ (Stand 27.10.2026, siehe quelle/).
  * Kennung und Schlüssel des persönlichen Plans stehen im Link hinter „#“ – dieser Teil geht
  * nie an einen Server. Der Plan liegt verschlüsselt unter plan-<kennung>.json und wird erst hier
@@ -441,7 +441,7 @@ var ROUND_SOLO = I.ROUND_SOLO || null;
 var GDAY_TXT = I.GDAY_TXT || '';
 var ALT_FOR = I.ALT_FOR || {};
 var LEICHT = I.LEICHT || { ab: 2, stufen: 1 };   // „Deutlich zu leicht“: ab wie viel Reserve über der Vorgabe, wie viele Stufen mehr (Athletinnen klein, Olli größer)
-var SA_FELDER = [['sl', 'Schlaf', '1 = sehr schlecht', '5 = sehr gut'], ['mk', 'Muskelkater', '1 = sehr stark', '5 = keiner'], ['sr', 'Stress', '1 = sehr viel', '5 = keiner']];   // Kurze Selbstauskunft vor dem Training (08.11.2026): nur zum Mitlesen, keine Automatik
+var SA_FELDER = [['sl', 'Schlaf', '1 = sehr schlecht', '5 = sehr gut'], ['mk', 'Muskelkater', '1 = sehr stark', '5 = keiner'], ['sr', 'Stress', '1 = sehr viel', '5 = keiner']];   // Kurze Selbstauskunft vor dem Training (08.11.2026): nur Bremse, nie Gaspedal – eine 1 hält das Gewicht (saEins, Olli 23.12.2026)
 var GD_PCT = I.GD_PCT || 0; // { head, x: { Übung: 'Text' } } – Zusatzübungen, die danach für sich laufen (z. B. Bizeps)
 var HOLD = I.HOLD || null;             // { back|hip|arm: { Übung: 1 } } – Gewichtsvorschlag halten, wenn sich das bei der letzten Einheit mit 3 oder mehr gemeldet hat
 var HOLD_GEZIELT = I.HOLD_GEZIELT || 0; // 1 = eine Beschwerde ab 3 bremst die Steigerung nur bei den Übungen, die laut HOLD zu diesem Bereich gehören; 0 = jede Beschwerde bremst alle Übungen
@@ -650,7 +650,7 @@ function normSets(t, arr){
 function normEntry(e){
   if (!e || typeof e !== 'object') return null;
   var sid = str(e.s); if (!SIDS[sid]) return null;
-  var o = { s: sid, d: isoOr(e.d, ''), x: {}, r: {}, e: clampN(e.e, 0, 10), m: clampN(e.m, 0, 600), fr: clampN(e.fr, 0, 10), k: clampN(e.k, 0, 10), ks: pickOpt(e.ks, OPT.ks, ''), o: clampN(e.o, 0, 10), sh: clampN(e.sh, 0, 10), n: str(e.n), f: e.f ? 1 : 0, t: +e.t || 0 };
+  var o = { s: sid, d: isoOr(e.d, ''), x: {}, r: {}, e: clampN(e.e, 0, 10), m: clampN(e.m, 0, 600), fr: clampN(e.fr, 0, 10), k: clampN(e.k, 0, 10), ks: pickOpt(e.ks, OPT.ks, ''), o: clampN(e.o, 0, 10), sh: clampN(e.sh, 0, 10), n: typeof e.n === 'string' ? e.n.slice(0, 1500) : '', f: e.f ? 1 : 0,   /* Notiz bis 1500 Zeichen (Wunsch Flügelkraft, Olli 23.12.2026) */ t: +e.t || 0 };
   if (o.e != null) o.e = Math.round(o.e); if (o.fr != null) o.fr = Math.round(o.fr); if (o.k != null) o.k = Math.round(o.k); if (o.o != null) o.o = Math.round(o.o); if (o.sh != null) o.sh = Math.round(o.sh);
   var xs = (e.x && typeof e.x === 'object') ? e.x : {};
   Object.keys(xs).forEach(function(id){ var ex = EX[id]; if (!ex) return; var v = normSets(ex.t, xs[id]); if (v) o.x[id] = v; });
@@ -963,6 +963,8 @@ function suggest(x, p, sid){
   var cur = L()[sid], fr = cur && cur.fr != null ? cur.fr : null;
   if (fr != null && fr <= 3){ load = ex.add ? floorTo(load * 0.5, st) : floorTo(load * 0.9, st); msg = ex.add ? 'Frische rot: Zusatzgewicht etwa halbieren' : 'Frische rot: etwa 10 % leichter'; }
   else if (fr != null && fr <= 6 && ref != null && load > ref){ load = ref; msg = 'Frische gelb: heute nicht steigern'; }
+  var saB = saEins(cur);
+  if (saB && ref != null && load > ref){ load = ref; msg = saB + ' 1/5: heute nicht steigern'; }
   load = ex.add ? Math.max(0, load) : Math.max(st, load);
   if (Array.isArray(ex.kgs) && ex.kgs.length){ var hs = hantel(load, ex.kgs); load = hs.kg; if (hs.msg) msg = msg ? msg + ' · ' + hs.msg : hs.msg; }
   return { kg: load, src: src, msg: msg, hold: hold, gday: gday };
@@ -986,10 +988,12 @@ function suggestE1(x, p, sid){
   } else load = Math.min(load, src.t.v * 1.1);
   var hold = painHold(x, sid);
   if (hold && src.lastKg > 0) load = Math.min(load, src.lastKg);
-  // Flügelkraft: Frische von heute wie bei Durchbruchkraft – 4–6 nicht steigern, 0–3 etwa 10 % leichter (Entscheidung Olli 04.11.2026)
-  var msg = '', cur = plus ? L()[sid] : null, fr = cur && cur.fr != null ? cur.fr : null;
+  // Frische von heute wie bei Durchbruchkraft – 4–6 nicht steigern, 0–3 etwa 10 % leichter (Flügelkraft seit 04.11.2026, Paradekraft seit 23.12.2026, Entscheidungen Olli)
+  var msg = '', cur = L()[sid], fr = cur && cur.fr != null ? cur.fr : null;
   if (fr != null && fr <= 3){ load = floorTo(load * 0.9, st); msg = 'Frische rot: etwa 10 % leichter'; }
   else if (fr != null && fr <= 6 && src.kind === 'log' && load > src.lastKg){ load = src.lastKg; msg = 'Frische gelb: heute nicht steigern'; }
+  var saB = saEins(cur);
+  if (saB && src.kind === 'log' && load > src.lastKg){ load = src.lastKg; msg = saB + ' 1/5: heute nicht steigern'; }
   load = Math.max(st, roundTo(load, st));
   if (Array.isArray(ex.kgs) && ex.kgs.length){ var he = hantel(load, ex.kgs); load = he.kg; if (he.msg) msg = msg ? msg + ' · ' + he.msg : he.msg; }
   return { kg: load, src: src, hold: hold, msg: msg };
@@ -1666,9 +1670,11 @@ function sessGameBanner(w, s, e){
 }
 // Kurze Selbstauskunft unter der Frische: drei Fragen, 1–5, höher ist besser
 function saText(e){ var b = []; SA_FELDER.forEach(function(f){ if (e[f[0]] != null) b.push(f[1] + ' ' + e[f[0]] + '/5'); }); return b.join(' · '); }
-function saveSelbst(sid, k, v){ if (!canLog() || !SIDS[sid]) return; flushNow(); var e = getEntry(sid) || newEntry(sid); e[k] = v; putEntry(e); }
+// Bremse (Olli 23.12.2026): steht Schlaf, Muskelkater oder Stress heute auf 1, schlägt die App keine Steigerung vor – gute Werte geben nie mehr Gewicht
+function saEins(e){ if (!e) return null; for (var i = 0; i < SA_FELDER.length; i++){ if (e[SA_FELDER[i][0]] === 1) return SA_FELDER[i][1]; } return null; }
+function saveSelbst(sid, k, v){ if (!canLog() || !SIDS[sid]) return; flushNow(); var e = getEntry(sid) || newEntry(sid); e[k] = v; if (putEntry(e)) renderAll(); }   // neu zeichnen: die Bremse ändert den Gewichtsvorschlag
 function saHtml(sid, e){
-  return '<p class="small muted" style="margin:14px 0 0">Noch drei schnelle Fragen – antippen reicht. Am Plan ändert das nichts.</p>' + SA_FELDER.map(function(f){
+  return '<p class="small muted" style="margin:14px 0 0">Noch drei schnelle Fragen – antippen reicht. Bei einer 1 bleibt das Gewicht heute wie zuletzt.</p>' + SA_FELDER.map(function(f){
     var k = f[0], name = 'sa-' + k, val = e && e[k] != null ? e[k] : null;
     var h = '<fieldset class="field" style="border:0;padding:0;margin:10px 0 0"><legend class="flabel" style="padding:0;margin-bottom:6px;font-size:14px;font-weight:600;color:var(--ink-2)">' + esc(f[1]) + '</legend><div class="pain sa">';
     for (var i = 1; i <= 5; i++){ var id = name + '-' + i; h += '<input type="radio" name="' + name + '" id="' + id + '" value="' + i + '"' + (val === i ? ' checked' : '') + ' data-sa="' + sid + '|' + k + '"><label for="' + id + '" class="z' + (i <= 2 ? 2 : (i === 3 ? 1 : 0)) + '">' + i + '</label>'; }
@@ -2195,7 +2201,7 @@ function finishCard(sid, e, ed){
     + painHtml('fin-sh', FIN_SH_LBL, v('sh', null), 'data-fin="sh"')
     + (hbAn(v('d', '') || todayISO()) ? hbFinHtml(v) : '')
     + zBlock(sid, e)
-    + field(SELF ? 'Notiz (optional) – was dir aufgefallen ist' : 'Notiz (optional) – was ' + therNom() + ' wissen sollte', '<textarea class="inp" id="fin-n" data-fin="n" maxlength="400" placeholder="' + esc(FIN_NOTE_PH) + '">' + esc(v('n', '')) + '</textarea>', 'fin-n')
+    + field(SELF ? 'Notiz (optional) – was dir aufgefallen ist' : 'Notiz (optional) – was ' + therNom() + ' wissen sollte', '<textarea class="inp" id="fin-n" data-fin="n" maxlength="1500" placeholder="' + esc(FIN_NOTE_PH) + '">' + esc(v('n', '')) + '</textarea>', 'fin-n')
     + (UI.finErr ? '<p role="alert">' + chip('bad', esc(UI.finErr)) + '</p>' : '')
     + '<div class="row"><button type="button" class="btn pri" data-act="finish" data-sid="' + sid + '">' + ICON.check + (e && e.f ? 'Änderungen speichern' : 'Training speichern') + '</button></div>'
     + '<p class="small muted">' + (selfOn() ? 'Beim Abschließen wird die Einheit direkt in deinem Plan gespeichert.' : RM ? 'Die App schickt die Einheit danach automatisch ' + rmWohin(SELF, esc(therAcc())) + '.' : 'Danach im Überblick „Per WhatsApp schicken“ tippen.') + '</p>' + (selfOn() && e ? selfDelHtml(sid) : '') + '</section>';
@@ -2441,7 +2447,7 @@ function viewTests(){
 function viewInfo(){
   var h = '';
   if (GUIDE_URL) h += '<section class="card" aria-labelledby="h-guide"><p class="eyebrow">Anleitung</p><h2 id="h-guide">Alles zum Nachlesen</h2><p>Wie die Seite funktioniert, die Kraft- und Sprungtests, die Ampel-Regeln und ein Spickzettel – Schritt für Schritt erklärt.</p><div class="row"><a class="btn pri" href="' + esc(GUIDE_URL) + '" target="_blank" rel="noopener">' + ICON.info + 'Anleitung öffnen</a></div></section>';
-  h += '<section class="card" aria-labelledby="h-fr-amp"><p class="eyebrow">Frische-Ampel</p><h2 id="h-fr-amp">Wie frisch bist du heute?</h2><p>Vor jeder Einheit tippst du an, wie frisch du dich fühlst (0 = völlig platt, 10 = topfit). Danach richtet sich, wie viel du heute machst:</p>' + ampelBox(FRESH, false) + '<p class="small muted">' + esc(FRESH_NOTE) + '</p></section>';
+  h += '<section class="card" aria-labelledby="h-fr-amp"><p class="eyebrow">Frische-Ampel</p><h2 id="h-fr-amp">Wie frisch bist du heute?</h2><p>Vor jeder Einheit tippst du an, wie frisch du dich fühlst (0 = völlig platt, 10 = topfit). Danach richtet sich, wie viel du heute machst:</p>' + ampelBox(FRESH, false) + '<p class="small muted">' + esc(FRESH_NOTE) + '</p><p class="small muted">Danach kommen drei kurze Fragen zu Schlaf, Muskelkater und Stress. Steht eine 1, bleibt das Gewicht heute wie zuletzt.</p></section>';
   h += '<section class="card" aria-labelledby="h-amp"><p class="eyebrow">Beschwerde-Ampel</p><h2 id="h-amp">' + esc(AMP_HEAD) + '</h2>' + ampelBox() + nrsHilfe()
     + '<h4>Wenn sich etwas meldet (während, nach dem Training oder am nächsten Tag) – so passt du an</h4><p class="small">Ohne Beschwerden gilt immer die volle Bewegung. Erst wenn sich etwas meldet, änderst du die Übung ab:</p><ul class="dots">' + FIX_TIPS.map(function(t){ return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>'
     + proBox(AMP_PRO) + '</section>';
@@ -3055,14 +3061,15 @@ function miniEinheiten(){
   });
 }
 function miniSpiele(){ return allSpiele().map(function(x){ return { d: x.d }; }); }   // beantwortete Spiel-Fragen (Handball)
-// Für den Begleiter im Training (Runde 3): die gerade offene Einheit – Übungen mit Name, „Achte auf“-Hinweis aus dem Plan und Stand
+// Für den Begleiter im Training (Runde 3): die gerade offene Einheit – Übungen mit Name, „Achte auf“-Hinweis aus dem Plan und Stand,
+// dazu der Block (b), damit die Ansage nach einem ganz abgehakten Block dahinter weitergeht
 function miniSitzung(){
   if (UI.tab !== 'plan' || !UI.sess || !SIDS[UI.sess]) return null;
   var ps = parseSid(UI.sess), e = L()[UI.sess] || null;
   return { sid: UI.sess, fertig: !!(e && e.f), uebungen: itemsOf(ps.w, ps.s).map(function(it){
     var soll = (it.p && it.p.sets) || 1, dn = e ? doneSets(e, it.x).length : 0;
     (ALT_FOR[it.x] || []).forEach(function(a){ dn = Math.max(dn, e ? doneSets(e, a).length : 0); });
-    return { x: it.x, n: (it.ex && it.ex.n) || it.x, cue: (it.ex && it.ex.cue) || '', opt: !!it.opt, fertig: dn >= soll, begonnen: dn > 0 };
+    return { x: it.x, n: (it.ex && it.ex.n) || it.x, cue: (it.ex && it.ex.cue) || '', opt: !!it.opt, fertig: dn >= soll, begonnen: dn > 0, b: it.b };
   }) };
 }
 function miniTab(){ return '<div id="ogt-mini-tab" class="stack" style="gap:14px"><p class="small muted">Die Spiele werden geladen …</p></div>'; }
@@ -3075,7 +3082,7 @@ function miniStart(){
   if (!miniAn() || window.OGT_MINI) return;
   window.OGT_MINI = { cfg: MINIGAME, id: S.id, titel: TITLE, self: !!SELF, heute: todayISO, einheiten: miniEinheiten, wochen: miniWochen, toast: toast,
     spiele: miniSpiele, hat: { hb: !!HB_FRAGE }, ther: therShort() || 'deinen Coach', sitzung: miniSitzung };
-  var sc = document.createElement('script'); sc.src = 'spiele.js?v=dec4472b90'; sc.async = true;
+  var sc = document.createElement('script'); sc.src = 'spiele.js?v=c1df6ed801'; sc.async = true;
   document.body.appendChild(sc);
 }
 
