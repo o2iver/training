@@ -1,4 +1,4 @@
-/*! O.G. Trainings-App · Grundgerüst · Version c203d7b439
+/*! O.G. Trainings-App · Grundgerüst · Version 87af11d924
  * Abgeleitet aus dem claude.ai-Artefakt „Training Olli“ (Stand 27.10.2026, siehe quelle/).
  * Kennung und Schlüssel des persönlichen Plans stehen im Link hinter „#“ – dieser Teil geht
  * nie an einen Server. Der Plan liegt verschlüsselt unter plan-<kennung>.json und wird erst hier
@@ -466,6 +466,8 @@ var RM_HINT = I.RM_HINT || false;        // Hinweis unter dem Kraft-Test, wenn R
 var STAIR_HEAD = I.STAIR_HEAD || 'Der Weg bis Weihnachten';   // Überschrift der Ziel-Treppe
 var THEME = I.THEME || null;            // { light: {--variable: Farbe}, dark: {…}, deko } – Farbwelt des Plans (aus dem Artefakt); deko: '9m' | 'pfosten' | 'keine'
 var LOGO_SVG = I.LOGO_SVG || '';        // eigener Schriftzug (SVG) oben in der Kopfzeile statt des kleinen Titels
+var JUMP_TWIN = I.JUMP_TWIN || null;    // Spalten der Sprungtest-Übersicht: [[Kennung, Überschrift, von Woche, bis Woche], …] (drei Stück) – fehlt = Eingang · Mitte · Ende
+var RM_TWIN = I.RM_TWIN || null;        // dasselbe für die Kraft-Test-Tabelle – fehlt = Eingang · Mitte · Ende
 var TEST_HINT_EXTRA = I.TEST_HINT_EXTRA || '';  // Zusatzsatz im Hinweis „Diese Einheit mit …-Tests“ (z. B. was in Testwochen wegfällt)
 var MINIGAME = I.MINIGAME || null;      // Minigames (Aufgabe 65): { test: 1, spiele: ['siebenmeter', 'parade', 'katze'] } – Punkte, Belohnungen und Spiele aus spiele.js; fehlt = aus
 // ===================== Logik =====================
@@ -900,6 +902,8 @@ function planSuggest(x, p, ps){
   out.kg = ex.add ? Math.max(0, kg) : Math.max(st, kg); out.ref = top; out.msg = msg;
   return out;
 }
+// Mehr Reserve vorgegeben als beim letzten Mal (leichte Woche, Testwoche): kein Schritt nach oben (01.01.2027)
+function mehrReserve(alt, neu){ return !!(alt && neu && alt.rlo != null && neu.rlo != null && neu.rlo > alt.rlo); }
 // Vorhandene Hanteln (EX.kgs, z. B. Flügelkraft im neuen Gym, 21.11.2026): das nächste Gewicht darunter, nie unter die leichteste
 function hantel(kg, liste){
   var a = liste.slice().sort(function(x, y){ return x - y; }), unten = a.filter(function(v){ return v <= kg + 1e-6; });
@@ -928,12 +932,15 @@ function suggest(x, p, sid){
       src = strengthSrc(ex.src, ps.w + 0.5); if (!src || src.est == null) return null;   // + 0.5: Sätze aus derselben Woche zählen mit (Kreuzheben am Montag → Kreuzheben schnell am Freitag)
       load = floorTo(src.est / div, st);
       if (src.kind === 'test') load = Math.min(load, floorTo(src.t.v * 1.1, st));
-      msg = 'aus deinem ' + EX[ex.src].n + ' berechnet';
+      msg = 'berechnet aus ' + EX[ex.src].n;
+      // schnelle Übungen: nie schwerer als dieser Anteil am geschätzten Maximum (ex.mx, 01.01.2027)
+      var mxl = ex.mx ? Math.max(st, floorTo(src.est * ex.mx, st)) : null;
+      if (mxl != null && mxl < load){ load = mxl; msg = 'nur Tempo – berechnet aus ' + EX[ex.src].n; }
       // Aktivierung am Spieltag (Wunsch einer Athletin, 05.11.2026): etwa 60–65 % des geschätzten Maximums, nur Tempo
       if (GD_PCT){
         var gdl = Math.max(st, Math.round(src.est * (ex.gd || GD_PCT) / st) * st), cur0 = L()[sid];   // ex.gd: eigener Anteil je Übung (Olli 11.11.2026)
         if (gdl < load){
-          if (gdayOf(ps.w, ps.s) || gameOn((cur0 && cur0.d) || todayISO())){ load = gdl; msg = 'Spieltag: leichter, nur Tempo – aus deinem ' + EX[ex.src].n + ' berechnet'; }
+          if (gdayOf(ps.w, ps.s) || gameOn((cur0 && cur0.d) || todayISO())){ load = gdl; msg = 'Spieltag: leichter, nur Tempo – berechnet aus ' + EX[ex.src].n; }
           else gday = gdl;
         }
       }
@@ -952,7 +959,9 @@ function suggest(x, p, sid){
         ref = top[0];
         if (ex.add && !(top[0] > 0)){ load = topHit && rirOk && good ? stufeHoch(0, ex) : 0; msg = load > 0 ? 'letztes Mal alle Wiederholungen ohne Zusatz geschafft' : 'wie letztes Mal'; }
         else if (pp && pp.lo === p.lo && pp.hi === p.hi){
-          if (lowOk && good && bisZuletzt && zuLeicht(pp, e.r[x])){ load = stufeHoch(top[0], ex, LEICHT.stufen); msg = load > top[0] ? '+' + fmtNum(load - top[0]) + ' kg – letztes Mal deutlich zu leicht (Reserve ' + (e.r[x] >= 4 ? '4+' : e.r[x]) + ')' : ''; }
+          var mehrRes = mehrReserve(pp, p);
+          if (mehrRes && lowOk && rirOk){ load = top[0]; msg = 'gleiches Gewicht – diese Woche mit mehr Reserve'; }
+          else if (lowOk && good && bisZuletzt && zuLeicht(pp, e.r[x])){ load = stufeHoch(top[0], ex, LEICHT.stufen); msg = load > top[0] ? '+' + fmtNum(load - top[0]) + ' kg – letztes Mal deutlich zu leicht (Reserve ' + (e.r[x] >= 4 ? '4+' : e.r[x]) + ')' : ''; }
           else if (topHit && rirOk && good && bisZuletzt){ load = stufeHoch(top[0], ex); msg = load > top[0] ? '+' + fmtNum(load - top[0]) + ' kg – letztes Mal alle Wiederholungen geschafft' : ''; }
           else if (lowOk && rirOk){ load = top[0]; msg = !topHit ? 'gleiches Gewicht – erst alle Sätze mit ' + pp.hi + ' Wiederholungen' : good ? 'gleiches Gewicht – erst alle Sätze damit' : 'gleiches Gewicht – letztes Mal Frische unter 7 oder Beschwerden'; }
           else { load = Math.min(top[0], floorTo(e1rm(last[0], last[1], rirL) / div, st)); msg = load < top[0] ? 'etwas leichter – letztes Mal war es schwerer als geplant' : 'gleiches Gewicht'; }
@@ -962,6 +971,8 @@ function suggest(x, p, sid){
           load = Math.min(floorTo(e1rm(top[0], top[1], rc) / div, st), floorTo(top[0] * 1.1, st));
           if (!good) load = Math.min(load, top[0]);
           msg = 'umgerechnet auf die neue Vorgabe';
+          // Große Gewichtsstufen: nicht leichter werden, solange mit dem letzten Gewicht die untere Zahl mit der geplanten Reserve geht (01.01.2027)
+          if (load < top[0] && e1rm(top[0], top[1], rc) / (1 + (p.lo + tRir) / 30) >= top[0] - 1e-6){ load = top[0]; msg = 'gleiches Gewicht'; }
         }
         // Kraft-Test und Sätze: Der bessere Wert zählt – vom selben Tag immer, sonst höchstens 4 Wochen alt und nur nach einem guten letzten Mal (01.01.2027)
         if (t && good){
@@ -1005,7 +1016,7 @@ function suggestE1(x, p, sid){
     var topHit = pp && pp.hi != null && lp.sets.length >= (pp.sets || 1) && lp.sets.every(function(s){ return s[1] >= pp.hi; }) && (e.r[sx] == null || pp.rlo == null || e.r[sx] >= pp.rlo);
     // Flügelkraft: deutlich zu leicht – letzter Satz am oberen Ende und mindestens 2 Wiederholungen mehr Reserve als vorgegeben
     var easy = plus && pp && pp.hi != null && pp.rlo != null && e.r[sx] != null && lp.sets[lp.sets.length - 1][1] >= pp.hi && e.r[sx] >= (pp.rhi != null ? pp.rhi : pp.rlo) + 2;
-    if ((topHit || easy) && !ex.src && pp.hi === p.hi && pp.lo === p.lo) load = Math.max(load, src.lastKg + st);
+    if ((topHit || easy) && !ex.src && pp.hi === p.hi && pp.lo === p.lo && !mehrReserve(pp, p)) load = Math.max(load, src.lastKg + st);
     load = Math.min(load, Math.max(src.lastKg * 1.1, src.lastKg + st));
   } else load = Math.min(load, src.t.v * 1.1);
   var hold = painHold(x, sid);
@@ -1016,6 +1027,8 @@ function suggestE1(x, p, sid){
   else if (fr != null && fr <= 6 && src.kind === 'log' && load > src.lastKg){ load = src.lastKg; msg = 'Frische gelb: heute nicht steigern'; }
   var saB = saEins(cur);
   if (saB && src.kind === 'log' && load > src.lastKg){ load = src.lastKg; msg = saB + ' 1/5: heute nicht steigern'; }
+  // leichte Woche (WEEKS.hold): weniger Sätze und mehr Reserve, aber nie mehr Gewicht als zuletzt
+  if ((WEEKS[ps.w] || {}).hold && src.kind === 'log' && load > src.lastKg){ load = src.lastKg; if (!msg) msg = 'leichte Woche: nicht steigern'; }
   load = Math.max(st, roundTo(load, st));
   if (Array.isArray(ex.kgs) && ex.kgs.length){ var he = hantel(load, ex.kgs); load = he.kg; if (he.msg) msg = msg ? msg + ' · ' + he.msg : he.msg; }
   return { kg: load, src: src, hold: hold, msg: msg };
@@ -1700,13 +1713,13 @@ function sessGameInfo(w, s, e){
   var pd = planDate(w, s), g0 = gameOn(pd);
   if (g0 && pd === gdayOf(w, s)) return { cls: 'info', t: 'Heimspiel – Aktivierung am Spieltag morgens', p: fmtWd(pd) + ': ' + g0.t + '. ' + GDAY_TXT };
   if (g0) return { cls: 'info', t: 'Spieltag – diese Einheit entfällt', p: fmtWd(pd) + ': ' + g0.t + '. Höchstens die kurze Spieltag-Aktivierung (Infos → Häufige Fragen).' };
-  var ref = (e && e.f && e.d) ? e.d : (weekOf(todayISO()) === w ? todayISO() : pd), g = nextGameFrom(ref, 2), c = s === 'C';
+  var ref = (e && e.f && e.d) ? e.d : (weekOf(todayISO()) === w ? todayISO() : pd), g = nextGameFrom(ref, 2), c = s === 'C' || !!(SESS[s] && SESS[s].gday), xt = itemsOf(w, s).some(function(it){ return it.b === 'extra'; });
   if (SESS[s] && SESS[s].pre && g && g.inDays > 0) return { cls: 'info', t: (g.inDays === 1 ? 'Morgen' : 'In ' + g.inDays + ' Tagen') + ' ist Spiel – genau so geplant', p: gameText(g) + '. Kurz, schnell und frisch – so, wie es hier steht, nichts zusätzlich.' };
   if (g && g.inDays === 0) return { cls: 'warn', t: 'Heute ist Spiel', p: 'Heute keine Einheit – höchstens die kurze Spieltag-Aktivierung (Infos → Häufige Fragen).' };
   var ausw = !!(g && !g.h && GAMES.some(function(x){ return x.h; }));   // nur Pläne mit Heim/Auswärts-Angabe
-  if (g && g.inDays === 1) return c ? { cls: 'info', t: ausw ? 'Morgen Auswärtsspiel – darum heute, nur Aktivierung' : 'Morgen ist Spiel – nur Aktivierung', p: gameText(g) + '. ' + (ausw ? 'Vor Auswärtsspielen machst du die Aktivierung am Tag davor (frühe Abfahrt). ' : '') + 'Kurz, schnell und frisch bleiben: die Extras fallen weg, nichts bis zur Grenze.' } : { cls: 'warn', t: 'Morgen ist Spiel', p: 'Heute nur verkürzt: Hauptübungen 2 Sätze mit Reserve 3, keine Nordic und kein Copenhagen. Besser die Einheit auf einen früheren Tag legen.' };
-  if (g && g.inDays === 2) return c ? { cls: 'info', t: 'In 2 Tagen ist Spiel', p: 'Wie geplant – nur die Extras weglassen.' } : { cls: 'warn', t: 'In 2 Tagen ist Spiel', p: 'Bei den Hauptübungen einen Satz weniger, keine Nordic und kein Copenhagen.' };
-  if (c) return { cls: 'info', t: 'Morgen ist kein Spiel', p: 'Du darfst die Einheit voll machen – mit Extras.' };
+  if (g && g.inDays === 1) return c ? { cls: 'info', t: ausw ? 'Morgen Auswärtsspiel – darum heute, nur Aktivierung' : 'Morgen ist Spiel – nur Aktivierung', p: gameText(g) + '. ' + (ausw ? 'Vor Auswärtsspielen machst du die Aktivierung am Tag davor (frühe Abfahrt). ' : '') + (xt ? 'Kurz, schnell und frisch bleiben: die Extras fallen weg, nichts bis zur Grenze.' : 'Kurz, schnell und frisch bleiben, nichts bis zur Grenze.') } : { cls: 'warn', t: 'Morgen ist Spiel', p: 'Heute nur verkürzt: Hauptübungen 2 Sätze mit Reserve 3, keine Nordic und kein Copenhagen. Besser die Einheit auf einen früheren Tag legen.' };
+  if (g && g.inDays === 2) return c ? { cls: 'info', t: 'In 2 Tagen ist Spiel', p: xt ? 'Wie geplant – nur die Extras weglassen.' : 'Wie geplant, nichts zusätzlich.' } : { cls: 'warn', t: 'In 2 Tagen ist Spiel', p: 'Bei den Hauptübungen einen Satz weniger, keine Nordic und kein Copenhagen.' };
+  if (c) return { cls: 'info', t: 'Morgen ist kein Spiel', p: xt ? 'Du darfst die Einheit voll machen – mit Extras.' : 'Du darfst die Einheit voll machen.' };
   return null;
 }
 function sessGameBanner(w, s, e){
@@ -1777,9 +1790,10 @@ function rmEinheiten(){
   return a.length ? 'Einheit ' + undListe(a.map(function(s){ return s + (sessTag(s) ? ' (' + sessTag(s) + ')' : ''); }), 'oder') : 'Einheit';
 }
 // Hinweis im Überblick: In den Testwochen steht direkt dabei, was getestet und wo eingetragen wird
+function testSess(w){ var a = weekSess(w).filter(function(s){ return itemsOf(w, s).some(function(it){ return it.x === 'tests'; }); }); return a.length ? a[0] : TEST_SESS; }
 function testHint(w, s){
   var h = '';
-  if (s === TEST_SESS && WEEKS[w] && WEEKS[w].test){
+  if (WEEKS[w] && WEEKS[w].test && s === testSess(w)){
     h += '<div class="banner info">' + ICON.gauge + '<div class="b-body"><b>Diese Einheit mit ' + esc(JUMP_HEAD) + '</b><p>Nach dem Aufwärmen testen und die Werte im Tab „Tests“ eintragen – in der Einheit führt dich der Knopf „Testwerte jetzt eintragen“ hin.' + (TEST_HINT_EXTRA ? ' ' + esc(TEST_HINT_EXTRA) : '') + '</p></div></div>';
   }
   if (RM_WEEK[w]){
@@ -1850,7 +1864,7 @@ function stairCard(){
   for (var i = PHASES.length - 1; i >= 0; i--){
     var ph = PHASES[i], first = ph.weeks[0], last = ph.weeks[ph.weeks.length - 1];
     var cls = (w != null && w > last) ? 'done' : ((w != null && w >= first && w <= last) ? 'cur' : '');
-    var cnt = 0, tot = 0, log = L(); ph.weeks.forEach(function(k){ weekSess(k).forEach(function(s){ tot++; if (sessStatus(k, s, log) === 'done') cnt++; }); });
+    var cnt = 0, tot = 0, log = L(); ph.weeks.forEach(function(k){ weekSess(k).forEach(function(s){ var ok = sessStatus(k, s, log) === 'done'; if (ok) cnt++; if (ok || !SESS[s].frei) tot++; }); });   // freiwillige nur, wenn gemacht
     rows += '<li class="' + cls + '"><span class="node">' + (cls === 'done' ? ICON.check : ph.no) + '</span><div><div class="s-t">' + PH_WORD + ' ' + ph.no + ': ' + esc(ph.name) + '</div><div class="s-n">' + esc(ph.goal) + ' <i>Dafür nötig: ' + esc(ph.need) + '.</i></div><div class="s-m">' + phaseRange(ph) + ' · ' + cnt + ' von ' + tot + ' Einheiten</div></div></li>';
   }
   rows += '<li class="done"><span class="node">' + ICON.start + '</span><div><div class="s-t">Start</div><div class="s-m">' + fmtWd(startISO()) + startISO().slice(0, 4) + '</div></div></li>';
@@ -1947,14 +1961,17 @@ function doseTables(ph){
   }).join('') + '<p class="small muted" style="margin-top:6px">R = Reserve (Wiederholungen, die noch gegangen wären) · /S = je Seite · ohne Aufwärmen.</p>';
 }
 function phaseCards(){
-  var w = curWeek();
-  return '<section class="card flat"><p class="eyebrow">Die Phasen</p><div class="phgrid">' + PHASES.map(function(ph){
+  var w = curWeek(), alt = w == null ? [] : PHASES.filter(function(ph){ return ph.weeks[ph.weeks.length - 1] < w; });
+  if (alt.length < 4) alt = [];   // erst bei langen Plänen zusammenklappen
+  function karte(ph){
     var cur = w != null && ph.weeks.indexOf(w) >= 0;
     return '<article class="phcard' + (cur ? ' cur' : '') + '"><div class="ph-top"><span class="sw" style="background:' + ph.col + '"></span><div><h3>' + PH_WORD + ' ' + ph.no + ': ' + esc(ph.name) + '</h3><div class="when">Woche ' + ph.weeks[0] + (ph.weeks.length > 1 ? '–' + ph.weeks[ph.weeks.length - 1] : '') + ' · ' + phaseRange(ph) + '</div></div></div>'
       + '<p>' + esc(ph.goal) + '</p><ul class="rules">' + ph.rules.map(function(r){ return '<li>' + esc(r) + '</li>'; }).join('') + '</ul>'
       + '<details class="how" id="dt-' + ph.id + '"><summary>Alle Übungen Woche für Woche</summary>' + doseTables(ph) + '</details>'
       + proBox(ph.pro) + '</article>';
-  }).join('') + '</div></section>';
+  }
+  return '<section class="card flat"><p class="eyebrow">Die Phasen</p><div class="phgrid">' + PHASES.filter(function(ph){ return alt.indexOf(ph) < 0; }).map(karte).join('') + '</div>'
+    + (alt.length ? '<details class="how" id="dt-alt" style="margin-top:10px"><summary>Frühere Phasen (' + alt.length + ')</summary><div class="phgrid" style="margin-top:10px">' + alt.map(karte).join('') + '</div></details>' : '') + '</section>';
 }
 function weekPicker(sel){
   var w0 = curWeek();
@@ -1974,7 +1991,7 @@ function weekCard(w){
     return '<li><button type="button" class="scard ' + st + (isNext && st !== 'done' ? ' next' : '') + '" data-act="open-sess" data-sid="' + id + '"><span class="sid">' + (st === 'done' ? ICON.check.replace('aria-hidden="true"', 'aria-hidden="true" width="22" height="22"') : esc(s)) + '</span><span class="st"><b>' + esc(m.t) + '</b><span>' + esc(meta) + '</span></span><span class="sx">' + ICON.next + '</span></button></li>';
   }).join('');
   return '<section class="card" aria-labelledby="h-wk"><p class="eyebrow">Woche ' + w + ' · ' + weekRange(w) + '</p><h2 id="h-wk">' + esc(wk.t) + '</h2>'
-    + '<div class="row">' + phChip(ph) + (wk.test ? chip('acc', esc(wk.test) + ' am ' + fmtWd(planDate(w, TEST_SESS))) : '') + '</div>'
+    + '<div class="row">' + phChip(ph) + (wk.test ? chip('acc', esc(wk.test) + ' am ' + fmtWd(planDate(w, testSess(w)))) : '') + '</div>'
     + '<p>' + esc(wk.note) + '</p>' + gameLine(w) + weekPicker(w) + '<ul class="slist">' + list + '</ul>' + endLine(w) + '</section>';
 }
 function progCard(){
@@ -1997,8 +2014,8 @@ function itemGroups(items){
 // Ablauf im Block „Zusatzübungen“ (ROUND_NM, ROUND_SOLO – z. B. Durchbruchkraft): Übungen als Runde, danach einzelne für sich
 function blkHow(g){
   if (!ROUND_NM || g.b !== 'acc') return null;
-  var rd = g.items.filter(function(it){ return ROUND_NM[it.x]; }), solo = [], t = '', head = '';
-  g.items.forEach(function(it){ var s = ROUND_SOLO && ROUND_SOLO.x && ROUND_SOLO.x[it.x]; if (s) solo.push(s); });
+  var rd = g.items.filter(function(it){ return ROUND_NM[it.x] && !it.pr; }), solo = [], t = '', head = '';   // „Im Wechsel“ (Paar-Kürzel) erklärt sich selbst
+  g.items.forEach(function(it){ var s = !it.pr && ROUND_SOLO && ROUND_SOLO.x && ROUND_SOLO.x[it.x]; if (s) solo.push(s); });
   if (rd.length >= 2){
     var n = Math.max.apply(null, rd.map(function(it){ return it.p.sets || 1; })), last = rd.filter(function(it){ return (it.p.sets || 1) === n; }), nord = rd.some(function(it){ return it.x === 'nordic'; });
     t = 'Als Runde: ' + rd.map(function(it){ return ROUND_NM[it.x]; }).join(' → ') + ', danach etwa 1 Minute Pause und die nächste Runde – ' + n + (n === 1 ? ' Runde' : ' Runden')
@@ -2034,7 +2051,7 @@ function exCard(it, e, sid, ed){
   // Wechsel beidbeinig ↔ einbeinig seit dem letzten Mal: Gewichte nicht vergleichbar (kein Vorschlag, Hinweis zum Startgewicht)
   var lpS = ex.t === 'kg' ? lastPerf(x, parseSid(sid).w) : null, ppS = lpS ? doseFor(lpS.sid, x) : null, sideSw = !!(ppS && !!ppS.side !== !!p.side);
   if (prev || sug) h += '<div class="prevline">' + (prev ? '<span>' + esc(prev) + (sideSw ? ' (' + (ppS.side ? 'einbeinig' : 'beidbeinig') + ')' : '') + '</span>' : '') + (sug ? '<span class="sugg">Vorschlag ' + (sug.src && sug.src.kind === 'plan' ? '' : '~') + kgText(sug.kg, ex) + '</span>' + (sug.msg ? '<span class="why">' + esc(sug.msg) + '</span>' : '') + (sug.gday ? '<span class="why">am Spieltag als Aktivierung ~' + kgText(sug.gday, ex) + '</span>' : '') : '') + '</div>';
-  else if (ed && ex.t === 'kg' && (SUGGEST === 'e1rm' || (!ex.nosug && parseSid(sid).w <= 2))) h += '<div class="prevline"><span>' + (rmb ? 'Nach dem Kraft-Test erscheint hier dein Gewicht.' : 'Startgewicht finden: so wählen, dass ' + (p.rlo != null ? 'etwa ' + rng(p.rlo, p.rhi) : 'etwa 3') + ((p.rlo != null && rng(p.rlo, p.rhi) === '1') ? ' Wiederholung Reserve bleibt.' : ' Wiederholungen Reserve bleiben.')) + '</span></div>';
+  else if (ed && ex.t === 'kg' && (SUGGEST === 'e1rm' || !ex.nosug)) h += '<div class="prevline"><span>' + (rmb ? 'Nach dem Kraft-Test erscheint hier dein Gewicht.' : 'Startgewicht finden: so wählen, dass ' + (p.rlo != null ? 'etwa ' + rng(p.rlo, p.rhi) : 'etwa 3') + ((p.rlo != null && rng(p.rlo, p.rhi) === '1') ? ' Wiederholung Reserve bleibt.' : ' Wiederholungen Reserve bleiben.')) + '</span></div>';
   if (sideSw && ed){ var rrS = p.rlo != null ? rng(p.rlo, p.rhi) : '2'; h += '<div class="prevline"><span>' + (p.side ? 'Jetzt einbeinig: zum Start etwa 60 % davon je Bein, dann so anpassen, dass ' : 'Jetzt beidbeinig: Startgewicht neu finden, sodass ') + 'etwa ' + rrS + (rrS === '1' ? ' Wiederholung Reserve bleibt.' : ' Wiederholungen Reserve bleiben.') + '</span></div>'; }
   var hd = ed && HOLD ? ((sug && sug.hold) || painHold(x, sid)) : null;
   if (hd) h += '<div class="prevline">' + chip(hd.v >= 5 ? 'bad' : 'warn', esc(hd.l + ' zuletzt ' + hd.v + '/10 – ' + (hd.h === 2 ? (hd.v < 5 && ALT_FOR[x] && itemsOf(parseSid(sid).w, parseSid(sid).s).some(function(i){ return ALT_FOR[x].indexOf(i.x) >= 0; }) ? 'heute lieber eine der Alternativen darunter' : 'heute weglassen') : (hd.v >= 5 ? 'heute abändern oder weglassen' : 'Gewicht halten, nicht steigern')))) + '</div>';
@@ -2412,25 +2429,28 @@ function testForm(def){
   return '<div class="stack" style="gap:10px"><div class="grid3">' + inner + '</div>' + (UI.tErr && UI.tErr.k === def.k ? '<p role="alert">' + chip('bad', esc(UI.tErr.m)) + '</p>' : '') + '<div class="row"><button type="button" class="btn sm pri" data-act="addtest" data-k="' + def.k + '">' + ICON.plus + 'Wert speichern</button></div></div>';
 }
 function testSummary(){
+  var F = JUMP_TWIN || TWIN;
   var rows = TESTS.map(function(def){
-    var a = TWIN.map(function(win){ return testIn(def.k, win); });
+    var a = F.map(function(win){ return testIn(def.k, win); });
     function cell(t){ if (!t) return '–'; return def.kind === 'lr' ? fmtNum(t.l) + ' / ' + fmtNum(t.r) : fmtNum(t.v); }
-    var first = a[0], lastT = a[2] || a[1], chg = '';
+    var first = a[0] || (JUMP_TWIN ? a[1] : null), lastT = a[2] || a[1], chg = '';   // eigene Spalten: erster vorhandener Wert
     if (first && lastT && first !== lastT && !def.pain){
       var f = def.kind === 'lr' ? ((first.l || 0) + (first.r || 0)) / 2 : first.v, l = def.kind === 'lr' ? ((lastT.l || 0) + (lastT.r || 0)) / 2 : lastT.v;
       if (f > 0){ var pc = Math.round((l - f) / f * 100), good = def.up ? pc > 0 : pc < 0; chg = '<span class="' + (pc === 0 ? '' : (good ? 'up' : 'down')) + '">' + (pc > 0 ? '+' : '') + pc + ' %</span>'; }
     }
     return '<tr><td>' + esc(def.name) + (def.kind === 'lr' ? ' <span class="muted">(L / R)</span>' : '') + '</td><td>' + cell(a[0]) + '</td><td>' + cell(a[1]) + '</td><td>' + cell(a[2]) + '</td><td>' + (chg || '–') + '</td></tr>';
   }).join('');
-  return '<section class="card" aria-labelledby="h-tsum"><p class="eyebrow">Auf einen Blick</p><h3 id="h-tsum">Eingang · Mitte · Ende</h3><div class="tbl-wrap"><table class="tbl dose-tbl"><thead><tr><th>Test</th><th>Eingang</th><th>Mitte</th><th>Ende</th><th>Änderung</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
-    + '<p class="small muted">Änderung: Ende (oder Mitte) gegenüber dem Eingangstest. Beim Seitenvergleich zählt die schwächere Seite – Ziel mindestens 90 %.</p></section>';
+  return '<section class="card" aria-labelledby="h-tsum"><p class="eyebrow">Auf einen Blick</p><h3 id="h-tsum">' + esc(JUMP_TWIN ? JUMP_HEAD + ' im Vergleich' : 'Eingang · Mitte · Ende') + '</h3><div class="tbl-wrap"><table class="tbl dose-tbl"><thead><tr><th>Test</th>' + F.map(function(x){ return '<th>' + esc(x[1]) + '</th>'; }).join('') + '<th>Änderung</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
+    + '<p class="small muted">' + (JUMP_TWIN ? 'Änderung: letzter Test gegenüber dem ersten in dieser Tabelle. ' : 'Änderung: Ende (oder Mitte) gegenüber dem Eingangstest. ') + 'Beim Seitenvergleich zählt die schwächere Seite – Ziel mindestens 90 %.</p></section>';
 }
 function rmCard(){
+  if (!RMT.length) return '';   // Pläne ohne Kraft-Test (Kumpelkraft, Olli): keine leere Karte
+  var F = RM_TWIN || TWIN;
   var bw = S.profile.bw, w = MODE === 'writer', r0 = canLog();
   var rows = RMT.map(function(r){
-    var a = TWIN.map(function(win){ return testIn(r.k, win); });
+    var a = F.map(function(win){ return testIn(r.k, win); });
     function cell(t){ if (!t) return '–'; var est = rmE1(t); return fmtNum(Math.round(est * 2) / 2) + (r.rel && bw ? '<br><span class="muted small">' + fmtNum(Math.round(est / bw * 100) / 100) + ' × KG</span>' : ''); }
-    var f = a[0], l = a[2] || a[1], chg = '–';
+    var f = a[0] || (RM_TWIN ? a[1] : null), l = a[2] || a[1], chg = '–';
     if (f && l && f !== l){ var pc = Math.round((rmE1(l) - rmE1(f)) / rmE1(f) * 100); chg = '<span class="' + (pc > 0 ? 'up' : (pc < 0 ? 'down' : '')) + '">' + (pc > 0 ? '+' : '') + pc + ' %</span>'; }
     return '<tr><td>' + esc(r.name) + (r.hand ? ' <span class="muted">(je Hand)</span>' : '') + '</td><td>' + cell(a[0]) + '</td><td>' + cell(a[1]) + '</td><td>' + cell(a[2]) + '</td><td>' + chg + '</td></tr>';
   }).join('');
@@ -2456,7 +2476,7 @@ function rmCard(){
   }).join('') + '</ul></details>' : '';
   return '<section class="card" aria-labelledby="h-rm"><p class="eyebrow">Kraft-Test</p><h2 id="h-rm">Wie stark bist du?</h2>'
     + '<p>' + RM_TEXT + '</p>'
-    + '<div class="tbl-wrap"><table class="tbl dose-tbl"><thead><tr><th>Kraft-Schätzwert (kg)</th><th>Eingang</th><th>Mitte</th><th>Ende</th><th>Änderung</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
+    + '<div class="tbl-wrap"><table class="tbl dose-tbl"><thead><tr><th>Kraft-Schätzwert (kg)</th>' + F.map(function(x){ return '<th>' + esc(x[1]) + '</th>'; }).join('') + '<th>Änderung</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
     + orient + form + hist
     + proBox(RM_PRO)
     + '</section>';
@@ -2465,7 +2485,7 @@ function backSessBtn(){
   return UI.backSess && SIDS[UI.backSess] ? '<div class="row"><button type="button" class="btn sm pri" data-act="back-sess">' + ICON.back + 'Zurück zur Einheit</button></div>' : '';
 }
 function testsIntro(){
-  var d = TEST_WOCHEN.map(function(w){ return fmtWd(planDate(w, TEST_SESS)); }), li = '', knoepfe = '';
+  var d = TEST_WOCHEN.map(function(w){ return fmtWd(planDate(w, testSess(w))); }), li = '', knoepfe = '';
   if (RM_WOCHEN.length) li += '<li><b>Kraft-Tests</b> (Woche ' + undListe(RM_WOCHEN) + '): direkt in der ' + esc(rmEinheiten()) + ' – bei der Übung im blauen Kasten „Zuerst: Kraft-Test“. Gewicht, Wiederholungen und Reserve eintragen, dann „Test speichern“.</li>';
   if (d.length) li += '<li><b>' + esc(JUMP_HEAD) + '</b> (' + undListe(d) + '): hier in diesem Tab – beim jeweiligen Test den Wert eintragen (bei zwei Seiten links und rechts), dann „Wert speichern“.</li>';
   if (TESTS.length) knoepfe += '<button type="button" class="btn sm" data-act="scrollto" data-to="h-jump">' + ICON.gauge + 'Zu den ' + esc(JUMP_HEAD) + '</button>';
@@ -2607,28 +2627,30 @@ function roundedTopRect(x, y, w, h, r){
 function drawPerio(box){
   if (!box) return;
   var W = Math.max(280, Math.round(box.clientWidth || 320)), H = 244, m = { l: 34, r: 8, t: 40, b: 34 };
-  var weeks = []; for (var w = 1; w <= Math.min(10, LAST_WEEK); w++) weeks.push(w);   // kürzere Pläne (Kumpelkraft: 7 Wochen) – wie im Artefakt
-  var n = weeks.length, bw = (W - m.l - m.r) / n;
+  // höchstens 10 Wochen nebeneinander; längere Pläne zeigen die Wochen um heute (eine zurück, der Rest nach vorn)
+  var n = Math.min(10, LAST_WEEK), cw = curWeek(), w0 = Math.max(1, Math.min(LAST_WEEK - n + 1, (cw == null ? 1 : cw) - 1)), weeks = [];
+  for (var k = 0; k < n; k++) weeks.push(w0 + k);
+  var bw = (W - m.l - m.r) / n;
   function X(i){ return m.l + i * bw; }
   function Y(v){ return m.t + (1 - v / 100) * (H - m.t - m.b); }
   var o = ['<svg viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" aria-hidden="true">'];
   // Phasen-Bänder
-  PHASES.forEach(function(ph, k){
-    var i0 = ph.weeks[0] - 1, i1 = Math.min(ph.weeks[ph.weeks.length - 1], 10) - 1; if (i0 > 9) return;
+  PHASES.forEach(function(ph){
+    var i0 = Math.max(ph.weeks[0] - w0, 0), i1 = Math.min(ph.weeks[ph.weeks.length - 1] - w0, n - 1); if (i0 > n - 1 || i1 < 0) return;
     var x0 = X(i0), x1 = X(i1 + 1);
     o.push('<rect x="' + (x0 + 1) + '" y="4" width="' + Math.max(1, x1 - x0 - 2) + '" height="6" rx="3" fill="' + ph.col + '"/>');
     var lab = ph.id === 'p4' ? 'Erhalt' : ph.name, fits = lab.length * 6.3 < (x1 - x0 - 4);
     o.push(svgText(x0 + 2, 25, fits ? lab : (ph.id === 'p4' ? 'E' : PH_WORD.charAt(0) + ph.no), 'font-size="11.5" font-weight="700" fill="var(--ink-2)"'));
-    if (k > 0) o.push('<line x1="' + x0 + '" x2="' + x0 + '" y1="' + (m.t - 2) + '" y2="' + Y(0) + '" stroke="var(--grid)" stroke-width="1"/>');
+    if (i0 > 0) o.push('<line x1="' + x0 + '" x2="' + x0 + '" y1="' + (m.t - 2) + '" y2="' + Y(0) + '" stroke="var(--grid)" stroke-width="1"/>');
   });
   [0, 50, 100].forEach(function(v){
     o.push('<line x1="' + m.l + '" x2="' + (W - m.r) + '" y1="' + Y(v) + '" y2="' + Y(v) + '" stroke="' + (v === 0 ? 'var(--axis)' : 'var(--grid)') + '" stroke-width="1"/>');
     o.push('<text x="' + (m.l - 6) + '" y="' + (Y(v) + 4) + '" text-anchor="end" ' + AX + '>' + v + ' %</text>');
   });
   // heute
-  var cw = curWeek(), today = todayISO();
-  if (cw != null && cw >= 1 && cw <= n){
-    var frac = (daysBetween(weekStart(cw), today) + 0.5) / 7, xt = X(cw - 1 + frac);
+  var today = todayISO();
+  if (cw != null && cw >= w0 && cw < w0 + n){
+    var frac = (daysBetween(weekStart(cw), today) + 0.5) / 7, xt = X(cw - w0 + frac);
     o.push('<line x1="' + xt + '" x2="' + xt + '" y1="' + (m.t - 2) + '" y2="' + Y(0) + '" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="3 3"/>');
   }
   // Balken Umfang
@@ -2642,7 +2664,7 @@ function drawPerio(box){
   weeks.forEach(function(w, i){
     var lab = w <= MAIN_WEEKS ? String(w) : 'E', ph = phaseOfWeek(w);
     o.push('<text x="' + (X(i) + bw / 2) + '" y="' + (H - 18) + '" text-anchor="middle" ' + AX + ' font-weight="' + (w === cw ? '700' : '400') + '">' + lab + '</text>');
-    var tip = '<b>' + (w <= MAIN_WEEKS ? 'Woche ' + w : 'Erhalt (Woche 10–12)') + '</b><div class="tip-h">' + weekRange(w) + ' · ' + esc(ph.name) + '</div>' + esc(WEEKS[w].t)
+    var tip = '<b>' + (w <= MAIN_WEEKS ? 'Woche ' + w : 'Erhalt (Woche ' + w + ')') + '</b><div class="tip-h">' + weekRange(w) + ' · ' + esc(ph.name) + '</div>' + esc(WEEKS[w].t)
       + '<div class="tr"><span><i class="sw" style="background:var(--s1)"></i>Umfang</span><b>' + WEEKS[w].v + ' %</b></div><div class="tr"><span><i class="lk" style="background:var(--s2)"></i>Intensität</span><b>' + WEEKS[w].i + ' %</b></div>'
       + (w <= MAIN_WEEKS ? '<div class="tip-h">' + (gamesInWeek(w).length ? 'Spiel ' + esc(gamesInWeek(w).map(function(g){ return fmtWd(g.d); }).join(', ')) : 'spielfrei') + '</div>' : '');
     o.push('<g class="hit" tabindex="0" data-tip="' + esc(tip) + '"><rect x="' + X(i) + '" y="' + (m.t - 2) + '" width="' + bw + '" height="' + (Y(0) - m.t + 2) + '" fill="transparent"/></g>');
@@ -2771,6 +2793,7 @@ function drawFresh(box){ drawScale(box, { bands: FRESH_BANDS, series: [['fr', 'v
 function drawBack(box){ drawScale(box, { bands: PAIN_BANDS, series: [['rb', 'var(--s1)', BACK_LBL + ' nach dem Training'], ['ro', 'var(--s2)', BACK_LBL + ' am Morgen danach']], empty: 'Noch keine ' + BACK_LBL + '-Werte.' }); }
 function drawCharts(){
   if (UI.tab === 'plan' && !UI.sess) drawPerio(document.getElementById('perio-chart'));
+  if (UI.tab === 'plan' && !UI.sess){ var wc = document.querySelector('.wkchip[aria-pressed="true"]'); if (wc) wc.parentNode.scrollLeft = Math.max(0, wc.offsetLeft - wc.parentNode.offsetLeft - 60); }   // gewählte Woche in Sicht holen
   if (UI.tab === 'log'){ drawStrength(document.getElementById('str-chart')); drawLoad(document.getElementById('load-chart')); if (HB_FRAGE) drawHbLoad(document.getElementById('hb-chart')); drawKnee(document.getElementById('knee-chart')); if (BACK_LBL) drawBack(document.getElementById('back-chart')); drawFresh(document.getElementById('fresh-chart')); }
 }
 
@@ -3127,7 +3150,7 @@ function miniStart(){
   if (!miniAn() || window.OGT_MINI) return;
   window.OGT_MINI = { cfg: MINIGAME, id: S.id, titel: TITLE, self: !!SELF, heute: todayISO, einheiten: miniEinheiten, wochen: miniWochen, toast: toast,
     spiele: miniSpiele, hat: { hb: !!HB_FRAGE }, ther: therShort() || 'deinen Coach', sitzung: miniSitzung };
-  var sc = document.createElement('script'); sc.src = 'spiele.js?v=c203d7b439'; sc.async = true;
+  var sc = document.createElement('script'); sc.src = 'spiele.js?v=87af11d924'; sc.async = true;
   document.body.appendChild(sc);
 }
 
