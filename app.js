@@ -1,4 +1,4 @@
-/*! O.G. Trainings-App · Grundgerüst · Version c1df6ed801
+/*! O.G. Trainings-App · Grundgerüst · Version c203d7b439
  * Abgeleitet aus dem claude.ai-Artefakt „Training Olli“ (Stand 27.10.2026, siehe quelle/).
  * Kennung und Schlüssel des persönlichen Plans stehen im Link hinter „#“ – dieser Teil geht
  * nie an einen Server. Der Plan liegt verschlüsselt unter plan-<kennung>.json und wird erst hier
@@ -795,11 +795,23 @@ function bestOf(e, x){
   sets.forEach(function(s, i){ var est = e1rm(s[0], s[1], i === sets.length - 1 ? rir : rir + 1); if (est != null && (!best || est > best.est)) best = { est: est, kg: s[0], reps: s[1], rir: i === sets.length - 1 ? rir : null }; });
   return best;
 }
+// Zählt der Satz als letzte Leistung? Bei Übungen mit Zusatzgewicht (EX.add: Klimmzug, Dips) auch ohne Zusatz, also 0 kg (01.01.2027)
+function satzZaehlt(x, s){ return s[1] > 0 && (s[0] > 0 || (s[0] === 0 && !!(EX[x] || {}).add)); }
+// Nächste Stufe über einem Gewicht: ein Schritt (EX.st); mit EX.kgs die nächste Hantel, die es gibt
+function stufeHoch(kg, ex, n){
+  var schritt = ex.st || 2.5, liste = Array.isArray(ex.kgs) && ex.kgs.length ? ex.kgs.slice().sort(function(a, b){ return a - b; }) : null;
+  for (var i = 0; i < (n || 1); i++){
+    if (!liste){ kg += schritt; continue; }
+    var hoeher = liste.filter(function(v){ return v >= kg + schritt - 1e-6; }); if (!hoeher.length) return kg;
+    kg = hoeher[0];
+  }
+  return kg;
+}
 function lastPerf(x, w){
   var log = L(), best = null;
   Object.keys(log).forEach(function(k){
     var ps = parseSid(k); if (!ps || ps.w >= w) return;
-    var e = log[k], sets = doneSets(e, x).filter(function(s){ return s[0] > 0 && s[1] > 0; }); if (!sets.length) return;
+    var e = log[k], sets = doneSets(e, x).filter(function(s){ return satzZaehlt(x, s); }); if (!sets.length) return;
     var key = pad(ps.w) + '|' + entryDate(e) + '|' + e.t;
     if (!best || key > best.key) best = { key: key, e: e, sets: sets, sid: k };
   });
@@ -850,7 +862,7 @@ function lastPerfOhneEntlastung(x, w){
   var log = L(), best = null;
   Object.keys(log).forEach(function(k){
     var ps = parseSid(k); if (!ps || ps.w >= w || (WEEKS[ps.w] || {}).hold) return;
-    var e = log[k], sets = doneSets(e, x).filter(function(s){ return s[0] > 0 && s[1] > 0; }); if (!sets.length) return;
+    var e = log[k], sets = doneSets(e, x).filter(function(s){ return satzZaehlt(x, s); }); if (!sets.length) return;
     var key = pad(ps.w) + '|' + entryDate(e) + '|' + e.t;
     if (!best || key > best.key) best = { key: key, e: e, sets: sets, sid: k };
   });
@@ -860,29 +872,31 @@ function lastPerfOhneEntlastung(x, w){
 // aktuellsten Wert das Ganze aufbauen“, mit Belastungsmanagement. Basis ist das zuletzt wirklich bewegte Gewicht, der Plan gibt
 // nur den Schritt vor: gleiche Vorgabe → Plan-Schritt in kg, andere Wiederholungen oder Entlastung → Verhältnis der Plan-Gewichte,
 // höchstens etwa +15 %. Bremsen: Reserve 0–1 → Gewicht wiederholen · Beschwerden ab 3 → nicht steigern · deutlich zu leicht → zwei Stufen mehr
+// 01.01.2027 (Fehler vom 23.12.2026): Geht der Plan nach unten (Wiederaufbau), zählt ein schon selbst gesenktes Gewicht – nie unter die
+// Vorgabe, nie über das letzte Gewicht · Reserve kleiner als vorgegeben → wiederholen · erste Woche mit festem Gewicht → die Vorgabe gilt
 function planSuggest(x, p, ps){
   var base = p.kg, out = { kg: base, ref: null, msg: 'laut Plan' }, wk = WEEKS[ps.w] || {};
   var lp = wk.hold ? lastPerf(x, ps.w) : (lastPerfOhneEntlastung(x, ps.w) || lastPerf(x, ps.w));
   if (!lp) return out;
   var ex = EX[x], st = ex.st || 2.5, pp = doseFor(lp.sid, x), e = lp.e, top = 0;
   lp.sets.forEach(function(s){ if (s[0] > top) top = s[0]; });
-  if (!(top > 0) || !pp || !!pp.side !== !!p.side) return out;   // beidbeinig ↔ einbeinig: nicht vergleichbar
-  var rir = e.r[x], bb = bremsendeBeschwerde(x, e), lwk = WEEKS[parseSid(lp.sid).w] || {}, kg, msg;
+  if (!(top > 0 || ex.add) || !pp || !!pp.side !== !!p.side) return out;   // beidbeinig ↔ einbeinig: nicht vergleichbar
+  var rir = e.r[x], bb = bremsendeBeschwerde(x, e), lwk = WEEKS[parseSid(lp.sid).w] || {}, kg, msg, gleich = false;
   if (pp.kg != null){
-    var gleich = pp.lo === p.lo && pp.hi === p.hi && !wk.hold && !lwk.hold, schritt = base - pp.kg;
-    if (gleich || ex.add || !(pp.kg > 0)){ kg = top + schritt; msg = 'laut Plan-Schritt (' + (schritt >= 0 ? '+' : '') + fmtNum(schritt) + ' kg) auf dein letztes Gewicht ' + kgText(top, ex); }
+    gleich = pp.lo === p.lo && pp.hi === p.hi && !wk.hold && !lwk.hold;
+    var schritt = base - pp.kg, wdhMehr = p.hi != null && pp.hi != null && p.hi > pp.hi;
+    if (gleich || ex.add || !(pp.kg > 0)){ kg = top + schritt; msg = schritt > 0 ? 'laut Plan-Schritt (+' + fmtNum(schritt) + ' kg) auf dein letztes Gewicht ' + kgText(top, ex) : schritt < 0 ? 'laut Plan leichter als letztes Mal (' + kgText(top, ex) + ')' : 'wie letztes Mal'; }
     else { kg = top * base / pp.kg; msg = 'laut Plan umgerechnet auf dein letztes Gewicht ' + kgText(top, ex); }
+    if (schritt < 0 && kg < base && !wk.hold && !wdhMehr){ kg = Math.min(top, base); msg = kg < base ? 'wie letztes Mal' : 'laut Plan'; }
   } else {
     if (ex.add || p.lo == null) return out;
-    var last = lp.sets[lp.sets.length - 1], rirL = rir != null ? rir : (pp.rlo != null ? pp.rlo : 2);
-    var tReps = (p.lo + (p.hi != null ? p.hi : p.lo)) / 2, tRir = p.rlo != null ? (p.rlo + (p.rhi != null ? p.rhi : p.rlo)) / 2 : 2;
-    kg = e1rm(last[0], last[1], rirL) / (1 + (tReps + tRir) / 30);
-    msg = 'aus deinem letzten Gewicht ' + kgText(top, ex) + ' umgerechnet';
+    kg = base; msg = 'laut Plan';
   }
   kg = roundTo(Math.min(kg, Math.max(top * 1.15, top + st)), st);
   if (rir != null && rir <= 1 && kg > top){ kg = top; msg = 'letztes Mal RPE 9+ (Reserve ' + rir + ') – Gewicht wiederholen'; }
+  else if (gleich && rir != null && pp.rlo != null && rir < pp.rlo && kg > top){ kg = top; msg = 'letztes Mal Reserve ' + rir + ' statt ' + rng(pp.rlo, pp.rhi) + ' – Gewicht wiederholen'; }
   else if (bb && kg > top){ kg = top; msg = 'letztes Mal ' + bb.l + ' ' + bb.v + '/10 – heute nicht steigern'; }
-  else if (!wk.hold && zuLeicht(pp, rir) && kg < top + LEICHT.stufen * st && (e.fr == null || e.fr >= 7) && !bb){ kg = top + LEICHT.stufen * st; msg = 'letztes Mal deutlich zu leicht (Reserve ' + (rir >= 4 ? '4+' : rir) + ') – heute ' + kgText(kg, ex) + ' statt ' + kgText(base, ex); }
+  else if (!wk.hold && zuLeicht(pp, rir) && kg < stufeHoch(top, ex, LEICHT.stufen) && (e.fr == null || e.fr >= 7) && !bb){ kg = stufeHoch(top, ex, LEICHT.stufen); msg = 'letztes Mal deutlich zu leicht (Reserve ' + (rir >= 4 ? '4+' : rir) + ') – heute ' + kgText(kg, ex) + ' statt ' + kgText(base, ex); }
   out.kg = ex.add ? Math.max(0, kg) : Math.max(st, kg); out.ref = top; out.msg = msg;
   return out;
 }
@@ -934,17 +948,25 @@ function suggest(x, p, sid){
         var lowOk = !pp || pp.lo == null || sets.every(function(s){ return s[1] >= pp.lo; });
         var topHit = !!(pp && pp.hi != null && sets.length >= pp.sets && sets.every(function(s){ return s[1] >= pp.hi; }));
         var good = (e.fr == null || e.fr >= 7) && !bremsendeBeschwerde(x, e);
+        var bisZuletzt = !(last[0] < top[0]);   // letzter Satz leichter als der schwerste: dann nicht steigern (01.01.2027)
         ref = top[0];
-        if (pp && pp.lo === p.lo && pp.hi === p.hi){
-          if (lowOk && good && zuLeicht(pp, e.r[x])){ load = top[0] + st * LEICHT.stufen; msg = '+' + fmtNum(st * LEICHT.stufen) + ' kg – letztes Mal deutlich zu leicht (Reserve ' + (e.r[x] >= 4 ? '4+' : e.r[x]) + ')'; }
-          else if (topHit && rirOk && good){ load = top[0] + st; msg = '+' + fmtNum(st) + ' kg – letztes Mal alle Wiederholungen geschafft'; }
-          else if (lowOk && rirOk){ load = top[0]; msg = topHit ? 'gleiches Gewicht – letztes Mal Frische unter 7 oder Beschwerden' : 'gleiches Gewicht – erst alle Sätze mit ' + pp.hi + ' Wiederholungen'; }
+        if (ex.add && !(top[0] > 0)){ load = topHit && rirOk && good ? stufeHoch(0, ex) : 0; msg = load > 0 ? 'letztes Mal alle Wiederholungen ohne Zusatz geschafft' : 'wie letztes Mal'; }
+        else if (pp && pp.lo === p.lo && pp.hi === p.hi){
+          if (lowOk && good && bisZuletzt && zuLeicht(pp, e.r[x])){ load = stufeHoch(top[0], ex, LEICHT.stufen); msg = load > top[0] ? '+' + fmtNum(load - top[0]) + ' kg – letztes Mal deutlich zu leicht (Reserve ' + (e.r[x] >= 4 ? '4+' : e.r[x]) + ')' : ''; }
+          else if (topHit && rirOk && good && bisZuletzt){ load = stufeHoch(top[0], ex); msg = load > top[0] ? '+' + fmtNum(load - top[0]) + ' kg – letztes Mal alle Wiederholungen geschafft' : ''; }
+          else if (lowOk && rirOk){ load = top[0]; msg = !topHit ? 'gleiches Gewicht – erst alle Sätze mit ' + pp.hi + ' Wiederholungen' : good ? 'gleiches Gewicht – erst alle Sätze damit' : 'gleiches Gewicht – letztes Mal Frische unter 7 oder Beschwerden'; }
           else { load = Math.min(top[0], floorTo(e1rm(last[0], last[1], rirL) / div, st)); msg = load < top[0] ? 'etwas leichter – letztes Mal war es schwerer als geplant' : 'gleiches Gewicht'; }
         } else {
-          var rc = pp && pp.rhi != null ? Math.min(rirL, pp.rhi) : rirL;
+          // Andere Wiederholungen: die ganze Reserve zählt mit (bis 01.01.2027 nur bis zur Vorgabe – dadurch zu leicht)
+          var rc = bisZuletzt || !pp || pp.rhi == null ? rirL : Math.min(rirL, pp.rhi);
           load = Math.min(floorTo(e1rm(top[0], top[1], rc) / div, st), floorTo(top[0] * 1.1, st));
           if (!good) load = Math.min(load, top[0]);
           msg = 'umgerechnet auf die neue Vorgabe';
+        }
+        // Kraft-Test und Sätze: Der bessere Wert zählt – vom selben Tag immer, sonst höchstens 4 Wochen alt und nur nach einem guten letzten Mal (01.01.2027)
+        if (t && good){
+          var alt = daysBetween(t.d, entryDate(lp.e)), ausTest = Math.min(floorTo(rmE1(t) / div, st), floorTo(Math.max(t.v, top[0]) * 1.1, st));
+          if (ausTest > load && (alt === 0 || (alt <= 28 && lowOk && rirOk))){ load = ausTest; msg = 'aus deinem Kraft-Test vom ' + fmtShort(t.d) + ' berechnet'; }
         }
       } else if (t){
         src = { kind: 'test', t: t, est: rmE1(t) };
@@ -966,7 +988,7 @@ function suggest(x, p, sid){
   var saB = saEins(cur);
   if (saB && ref != null && load > ref){ load = ref; msg = saB + ' 1/5: heute nicht steigern'; }
   load = ex.add ? Math.max(0, load) : Math.max(st, load);
-  if (Array.isArray(ex.kgs) && ex.kgs.length){ var hs = hantel(load, ex.kgs); load = hs.kg; if (hs.msg) msg = msg ? msg + ' · ' + hs.msg : hs.msg; }
+  if (Array.isArray(ex.kgs) && ex.kgs.length && load !== ref){ var hs = hantel(load, ex.kgs); load = hs.kg; if (hs.msg) msg = msg ? msg + ' · ' + hs.msg : hs.msg; }
   return { kg: load, src: src, msg: msg, hold: hold, gday: gday };
 }
 // Gewichtsvorschlag wie in Paradekraft: Kraft aus dem letzten Satz (bzw. Kraft-Test) geschätzt, auf die neue Vorgabe
@@ -1039,6 +1061,7 @@ function warmupSets(W, ex){
   if (bar && !min && W >= bar + 3 * st){ out.push({ kg: bar, r: 10, bar: true }); last = bar; }
   steps.forEach(function(s){
     var kg = Math.round(W * s[0] / rnd) * rnd;
+    if (Array.isArray(ex.kgs) && ex.kgs.length) kg = hantel(kg, ex.kgs).kg;
     if (kg < Math.max(bar, min)) kg = Math.max(bar, min);
     if (kg <= last || W - kg < st * 1.5 || (last && kg - last < st * 2)) return;
     out.push({ kg: kg, r: s[1] }); last = kg;
@@ -1338,10 +1361,24 @@ function saveFile(filename, data, okMsg){
 // ---------- Athletin: Eintragen ----------
 function canLog(){ return !COACH && (MODE === 'reader' || (SELF && MODE === 'writer')); }
 function getEntry(sid){ var e = L()[sid]; return e ? JSON.parse(JSON.stringify(e)) : null; }
-function newEntry(sid){ var ps = parseSid(sid), e = { s: sid, d: '', x: {}, r: {}, e: null, m: SESS[ps.s].min, fr: null, k: null, ks: '', o: null, sh: null, n: '', f: 0, t: Date.now() }; if (BACK_LBL){ e.rb = null; e.ro = null; } return e; }
+function newEntry(sid){ var ps = parseSid(sid), e = { s: sid, d: '', x: {}, r: {}, e: null, m: null, fr: null, k: null, ks: '', o: null, sh: null, n: '', f: 0, t: Date.now() }; if (BACK_LBL){ e.rb = null; e.ro = null; } return e; }
+// Mitgestoppte Dauer (01.01.2027): Zeit vom ersten bis zum letzten abgehakten Satz der offenen Einheit, nur auf diesem Gerät.
+// Vorher stand im Dauer-Feld der Planwert – dadurch kannte niemand die echten Zeiten.
+function satzZahl(e){ var n = 0; if (e) Object.keys(e.x).forEach(function(x){ n += doneSets(e, x).length; }); return n; }
+function uhrLaeuft(alt, neu){
+  if (neu.f || (alt && alt.f) || satzZahl(neu) <= satzZahl(alt)) return;
+  var u = lsGet(LK('uhr'), null), jetzt = Date.now();
+  if (!u || u.s !== neu.s || !(jetzt - u.b < 3 * 36e5)) u = { s: neu.s, a: jetzt };   // neue Einheit oder über 3 Stunden nichts eingetragen
+  u.b = jetzt; lsSet(LK('uhr'), u);
+}
+function gestoppt(sid){
+  var u = lsGet(LK('uhr'), null); if (!u || u.s !== sid) return null;
+  var m = (u.b - u.a) / 6e4; return m >= 20 && m <= 240 ? Math.round((m + 8) / 5) * 5 : null;   // + 8 Minuten bis zum ersten Haken (Aufwärmen)
+}
 function putEntry(e, quiet){
   e.t = Date.now(); if (!e.d || !e.f) e.d = todayISO();
   var map = localLog(); var n = normEntry(e); if (!n) return false;
+  uhrLaeuft(L()[n.s], n);
   map[n.s] = n;
   var ok = saveLocalLog(map);
   if (!ok && !quiet) toast('Auf diesem Gerät kann nichts gespeichert werden (privates Fenster?). Schick deine Werte direkt an ' + therAcc() + '.');
@@ -1589,7 +1626,15 @@ function kneeAlert(){
     rotText = [sonstRot ? RED_TEXT + (bk >= 5 ? BACK_RED : '') : '', armRot ? (sonstRot ? '' : 'Heute ') + ARM_RED : ''].filter(Boolean).join(', ');
   }
   if (mx >= 5) return '<div class="banner bad">' + ICON.alert + '<div class="b-body"><b>Letzte Einheit: ' + what + ' rot (' + mx + '/10)</b><p>' + esc(rotText) + ' und die betroffenen Übungen abändern (Tab „Infos“)' + (SELF ? '.' : ' – und ' + esc(therDat()) + ' Bescheid geben.') + '</p></div></div>';
-  if (mx >= 3) return '<div class="banner warn">' + ICON.alert + '<div class="b-body"><b>Letzte Einheit: ' + what + ' gelb (' + mx + '/10)</b><p>Heute nicht steigern' + (HOLD ? ' – die Gewichtsvorschläge halten bei den betroffenen Übungen dein letztes Gewicht' : '') + '. Fühlt es sich beim Aufwärmen normal an, geht es normal weiter.</p></div></div>';
+  // Mit HOLD_GEZIELT bremst ein Bereich ohne zugeordnete Übungen nichts – dann auch kein gelber Hinweis (Nacken bei Kumpelkraft, Entscheidung Olli 01.01.2027)
+  var gezielt = HOLD_GEZIELT && HOLD;
+  if (gezielt){
+    if (!HOLD.hip && !HOLD.knee) hp = -1;
+    if (!HOLD.back) bk = -1;
+    if (!HOLD.arm) el = -1;
+    mx = Math.max(hp, bk, el); what = [hp === mx ? PAIN_LBL : '', bk === mx ? BACK_LBL : '', el === mx ? ARM_LBL : ''].filter(Boolean).join(' und ');
+  }
+  if (mx >= 3) return '<div class="banner warn">' + ICON.alert + '<div class="b-body"><b>Letzte Einheit: ' + what + ' gelb (' + mx + '/10)</b><p>' + (gezielt ? 'Die betroffenen Übungen heute nicht steigern – die Gewichtsvorschläge halten dort dein letztes Gewicht' : 'Heute nicht steigern' + (HOLD ? ' – die Gewichtsvorschläge halten bei den betroffenen Übungen dein letztes Gewicht' : '')) + '. Fühlt es sich beim Aufwärmen normal an, geht es normal weiter.</p></div></div>';
   return '';
 }
 // Ausdauer an eigenen Tagen (Flügelkraft): Übungen einer Einheit, deren Notiz mit einem Wochentag beginnt
@@ -1638,8 +1683,8 @@ function weekStrip(w){
     var en = !g && !s && ed[wdOf(d)] ? ed[wdOf(d)] : null, both = !!(g && s);
     var alle = s ? [s].concat(mehr[d] || []) : [], sts = alle.map(function(x){ return sessStatus(w, x, log); });
     var st = s ? (sts.length > 1 ? (sts.every(function(v){ return v === 'done'; }) ? 'done' : (sts.some(function(v){ return v === 'done' || v === 'part'; }) ? 'part' : 'open')) : sts[0]) : (en ? endStatus(w, en, log) : 'rest');
-    var cls = 'wkd' + (en ? ' end' : '') + (d === todayISO() ? ' today' : '') + (g && !s ? ' game' : (st === 'done' ? ' done' : (st === 'part' ? ' part' : (st === 'rest' ? ' rest' : '')))) + (both ? ' gday' : '');
-    h += '<div class="' + cls + '" role="listitem"' + (g ? ' title="' + esc('Spiel: ' + g.t + (both ? ' – morgens Einheit ' + s : '')) + '"' : (en ? ' title="' + esc(endLabel(en, false)) + '"' : '')) + '><span class="d">' + WD[wdOf(d)] + '</span><span class="s">' + (both ? esc(s) + ICON.ball + '<span class="vh"> und Spiel</span>' : (g ? 'Spiel' : (s ? esc(alle.join('+')) : (en ? esc(endLabel(en, true)) : '·')))) + '</span><span class="n">' + fmtShort(d).slice(0, 3) + '</span></div>';
+    var cls = 'wkd' + (alle.length > 2 ? ' viel' : '') + (en ? ' end' : '') + (d === todayISO() ? ' today' : '') + (g && !s ? ' game' : (st === 'done' ? ' done' : (st === 'part' ? ' part' : (st === 'rest' ? ' rest' : '')))) + (both ? ' gday' : '');
+    h += '<div class="' + cls + '" role="listitem"' + (g ? ' title="' + esc('Spiel: ' + g.t + (both ? ' – morgens Einheit ' + s : '')) + '"' : (en ? ' title="' + esc(endLabel(en, false)) + '"' : '')) + '><span class="d">' + WD[wdOf(d)] + '</span><span class="s">' + (both ? esc(s) + ICON.ball + '<span class="vh"> und Spiel</span>' : (g ? 'Spiel' : (s ? alle.map(esc).join('+<wbr>') : (en ? esc(endLabel(en, true)) : '·')))) + '</span><span class="n">' + fmtShort(d).slice(0, 3) + '</span></div>';
   }
   return h + '</div>';
 }
@@ -2188,10 +2233,10 @@ function finishCard(sid, e, ed){
       + (MODE === 'writer' ? (UI.confirm === 'del:' + sid ? '<div class="row"><button type="button" class="btn sm danger" data-act="del-yes" data-sid="' + sid + '">Ja, Einheit löschen</button><button type="button" class="btn sm" data-act="cancel">Abbrechen</button></div>' : '<div class="row"><button type="button" class="btn sm ghost" data-act="del-ask" data-sid="' + sid + '">' + ICON.trash + 'Einheit aus dem Plan löschen</button></div>') : '') + '</section>';
   }
   var f = UI.fin[sid] || {}, v = function(k, d){ return f[k] != null ? f[k] : (e && e[k] != null ? e[k] : d); };
-  var kv2 = v('k', null);
+  var kv2 = v('k', null), dauer = v('m', gestoppt(sid));
   return '<section class="card hl finish" id="finish" aria-labelledby="h-fin"><p class="eyebrow">Zum Schluss</p><h3 id="h-fin">' + (e && e.f ? 'Rückmeldung ändern' : 'Training speichern') + '</h3>'
     + '<div class="grid2">' + field('Datum', '<input class="inp" type="date" id="fin-d" data-fin="d" value="' + esc(v('d', '') || todayISO()) + '" max="' + todayISO() + '">', 'fin-d')
-    + field('Dauer (Minuten)', '<input class="inp" type="text" inputmode="numeric" id="fin-m" data-fin="m" value="' + esc(v('m', m.min)) + '">', 'fin-m') + '</div>'
+    + field('Dauer (Minuten)', '<input class="inp" type="text" inputmode="numeric" id="fin-m" data-fin="m" placeholder="z. B. ' + m.min + '" value="' + esc(dauer == null ? '' : dauer) + '">', 'fin-m', dauer != null && f.m == null && !(e && e.m != null) ? 'Aus deinen Einträgen gestoppt – gern anpassen.' : 'Mit Pausen, grob reicht.') + '</div>'
     + freshHtml('fin-fr', 'Wie frisch warst du vor dem Training?', v('fr', null), 'data-fin="fr"')
     + rpeHtml('fin-e', 'Wie anstrengend war die Einheit insgesamt?', v('e', null), 'data-fin="e"')
     + painHtml('fin-k', FIN_K_LBL, kv2, 'data-fin="k"')
@@ -2275,7 +2320,7 @@ function demoLog(){
 function LV(){ return (UI.demo && MODE !== 'reader') ? demoLog() : L(); }
 function weekLoads(log){
   var o = {};
-  Object.keys(log).forEach(function(k){ var e = log[k]; if (!e.f || e.e == null || e.m == null) return; var w = parseSid(k).w; o[w] = o[w] || { load: 0, n: 0 }; o[w].load += e.e * e.m; o[w].n++; });
+  Object.keys(log).forEach(function(k){ var e = log[k]; if (!e.f || e.e == null) return; var ps = parseSid(k), w = ps.w, min = e.m != null ? e.m : SESS[ps.s].min; o[w] = o[w] || { load: 0, n: 0 }; o[w].load += e.e * min; o[w].n++;   /* ohne Dauer: Zeit aus dem Plan */ });
   return o;
 }
 function viewLog(){
@@ -3082,7 +3127,7 @@ function miniStart(){
   if (!miniAn() || window.OGT_MINI) return;
   window.OGT_MINI = { cfg: MINIGAME, id: S.id, titel: TITLE, self: !!SELF, heute: todayISO, einheiten: miniEinheiten, wochen: miniWochen, toast: toast,
     spiele: miniSpiele, hat: { hb: !!HB_FRAGE }, ther: therShort() || 'deinen Coach', sitzung: miniSitzung };
-  var sc = document.createElement('script'); sc.src = 'spiele.js?v=c1df6ed801'; sc.async = true;
+  var sc = document.createElement('script'); sc.src = 'spiele.js?v=c203d7b439'; sc.async = true;
   document.body.appendChild(sc);
 }
 
